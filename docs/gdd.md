@@ -9,7 +9,7 @@ Survival game where players control a spaceship, navigate a changing battlefield
 The player navigates the battlefield, engages enemies, dodges incoming attacks, manages limited resources, collects supply drops, uses defensive cover, defeats enemy formations, and progresses through increasingly difficult levels.
 
 **Primary Mechanics:**
-- Free movement 
+- Free movement (keys: WASD for movement, space for ammo, L for laser)
 - Enemy combat
 - Resource collection 
 - Dodginging enemy attacks
@@ -40,7 +40,7 @@ The game creates a feeling of tension, challenge, strategy, and survival as play
 <ins>Player Experience</ins>
 
 **How should they feel? (Incorporate Leblanc’s Taxonomy of pleasures):**
-The game should primarily create Challenge through enemy attacks, resource management, and survival, with sensation through movement, explosions, and visual effects. Discovery can be a smaller element as players encounter new enemy formations, abilities, and level layouts.
+Primarily creates challenge through enemy attacks, resource management, and survival, with sensation through movement, explosions, and visual effects. Discovery will be a smaller elements as players encounter new enemy formations, abilities, and level layouts.
 
 **Game Inspirations:**
 - Subway surfers for movement pressure 
@@ -54,16 +54,18 @@ The game should primarily create Challenge through enemy attacks, resource manag
 Survival and Action
 
 **Target Audience (Incorporate Bartle’s Taxonomy):**
-Primarily Achievers, who enjoy challenging themselves, improving their scores, and completing all five levels. Explorers are also supported through discovering different enemy formations, attack patterns, and resource strategies.
+Achievers, who enjoy challenging themselves, improving their scores, and completing all five levels. Explorers are also supported through discovering different enemy formations, attack patterns, and resource strategies.
 
 **Progression Over Time:**
-The game consists of five levels, with each level increasing the difficulty and introducing new gameplay challenges. Level 1 introduces the core mechanics, including movement, shooting, resource management, enemy attacks, defensive barriers, and supply drops. Level 2 introduces enemy formations making them harder to target and avoid. Level 3 introduces the large enemy that moves and rewards 50 bonus points when destroyed. Level 4 increases the number of enemies capable of attacking.. Level 5 combines the mechanics introduced throughout the game with more difficult enemy formations and attack patterns, creating the final survival challenge. The player has three lives shared across the entire game, so losing a life does not restart the whole game (just a respawn at the current level). Losing all three lives results in a game over. This makes resource management and careful movement increasingly important as the player progresses.
+The game consists of five levels, with each level increasing the difficulty and introducing new gameplay challenges. Level 1 introduces the core mechanics, including movement, shooting, resource management, enemy attacks, defensive barriers, and supply drops. Level 2 introduces enemy formations making them harder to target and avoid. Level 3 introduces the large enemy and rewards 50 bonus points when destroyed. Level 4 increases the number of enemies capable of attacking.. Level 5 combines the mechanics introduced throughout the game with more difficult enemy formations and attack patterns, creating the final survival challenge. The player has three lives shared across the entire game, so losing a life does not restart the whole game (just a respawn at the current level). Losing all three lives results in a game over. This makes resource management and careful movement increasingly important as the player progresses.
 
 
 **Themes:**
 - Survival, Action, Survival, Strategy and Resource Management
-- Platform & Tools:
-- Odin and Raylib
+
+**Platform & Tools:**
+PC, Odin, Raylib, Github
+
 
 **Anything else unusual that needs explaining (if applicable):**
 At the beginning of the game, the player starts with 100 ammo, 0 laser charges, and 100 fuel. Ammo is used for the player's standard attacks, lasers are a limited special attack, and fuel is consumed as the player moves around. Players can refill these resources by collecting supply drops that appear during each level. Each supply drop provides either 100 ammo, 10 laser charges, or 100 fuel.
