@@ -61,7 +61,7 @@ The game consists of five levels, with each level increasing the difficulty and 
 
 
 **Themes:**
-- Survival, Action, Survival, Strategy and Resource Management
+- Survival, Action, Strategy and Resource Management
 
 **Platform & Tools:**
 PC, Odin, Raylib, Github
