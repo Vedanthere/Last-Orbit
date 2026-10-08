@@ -162,7 +162,6 @@ main :: proc() {
 
 	// Load Assets
 
-
 	player_texture := rl.LoadTexture(
 		"../assets/spaceship.png",
 	)
@@ -186,7 +185,7 @@ main :: proc() {
 		},
 	}
 
-	// Spawn Initial Enemies
+	// Spawn Enemies
 
 	for i := 0; i < 5; i += 1 {
 		spawn_enemy(&game)

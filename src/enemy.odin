@@ -10,5 +10,3 @@ Enemy :: struct {
 	damage: i32,
 	alive: bool,
 }
-
-
