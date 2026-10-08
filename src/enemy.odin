@@ -12,3 +12,4 @@ Enemy :: struct {
 }
 
 
+//different state main menu add on top of this (add effect-starfield effect) 
