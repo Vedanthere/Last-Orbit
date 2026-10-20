@@ -8,5 +8,8 @@ Enemy :: struct {
 	radius: f32,
 	health: i32,
 	damage: i32,
+	beginner: bool,
+	formation_column: i32,
+	fire_timer: f32,
 	alive: bool,
 }

@@ -1,3 +1,8 @@
-Created a custom player spaceship asset using Piskel and saved it as `spaceship.png` in the project’s `assets` folder. 
+I have created all the assets including spaceship, alien, walkable-alien, player, and player-shooting stored in `assets` folder. 
+ 
+| Model | What you used it for |
+|---|---|
+|Copilot  | Enemy spawning   |  
+Copilot| Debugged player movement, adding and working with vectors and direction of the spaceship. |  
+|Copilot | Implemented smoke effects at the back of the spaceship. |
 
-Used ChatGPT web to help implement enemy spawning and debug player movement, including adding and working with vectors for movement and direction of the spaceship.

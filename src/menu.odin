@@ -11,18 +11,21 @@ draw_menu :: proc() -> Menu_State {
 	for !rl.WindowShouldClose() {
 
 		mouse := rl.GetMousePosition()
+		button_width := i32(200)
+		button_height := i32(60)
+		button_x := (SCREEN_W - button_width) / 2
 		play_button := rl.Rectangle{
-			500,
+			f32(button_x),
 			380,
-			200,
-			60,
+			f32(button_width),
+			f32(button_height),
 		}
 
 		quit_button := rl.Rectangle{
-			500,
+			f32(button_x),
 			470,
-			200,
-			60,
+			f32(button_width),
+			f32(button_height),
 		}
 
 		play_hovered := rl.CheckCollisionPointRec(
@@ -136,19 +139,23 @@ draw_menu :: proc() -> Menu_State {
 			2,
 			rl.RAYWHITE,
 		)
+		title :: "LAST ORBIT"
+		title_size :: i32(80)
 		rl.DrawText(
-			"LAST ORBIT",
-			390,
+			title,
+			(SCREEN_W - rl.MeasureText(title, title_size)) / 2,
 			150,
-			80,
+			title_size,
 			rl.RAYWHITE,
 		)
 
+		subtitle :: "Three Lives. One Escape."
+		subtitle_size :: i32(24)
 		rl.DrawText(
-			"Three lives. One Escape. Can you survive the Last Orbit?",
-			350,
+			subtitle,
+			(SCREEN_W - rl.MeasureText(subtitle, subtitle_size)) / 2,
 			245,
-			24,
+			subtitle_size,
 			rl.Color{
 				160,
 				170,
@@ -159,10 +166,10 @@ draw_menu :: proc() -> Menu_State {
 
 		if play_hovered {
 			rl.DrawRectangle(
-				500,
+				button_x,
 				380,
-				200,
-				60,
+				button_width,
+				button_height,
 				rl.Color{
 					60,
 					110,
@@ -172,10 +179,10 @@ draw_menu :: proc() -> Menu_State {
 			)
 		} else {
 			rl.DrawRectangle(
-				500,
+				button_x,
 				380,
-				200,
-				60,
+				button_width,
+				button_height,
 				rl.Color{
 					40,
 					80,
@@ -185,19 +192,21 @@ draw_menu :: proc() -> Menu_State {
 			)
 		}
 
+		button_text_size :: i32(28)
+		play_text :: "PLAY"
 		rl.DrawText(
-			"PLAY",
-			565,
+			play_text,
+			button_x + (button_width - rl.MeasureText(play_text, button_text_size)) / 2,
 			397,
-			28,
+			button_text_size,
 			rl.RAYWHITE,
 		)
 		if quit_hovered {
 			rl.DrawRectangle(
-				500,
+				button_x,
 				470,
-				200,
-				60,
+				button_width,
+				button_height,
 				rl.Color{
 					80,
 					85,
@@ -207,10 +216,10 @@ draw_menu :: proc() -> Menu_State {
 			)
 		} else {
 			rl.DrawRectangle(
-				500,
+				button_x,
 				470,
-				200,
-				60,
+				button_width,
+				button_height,
 				rl.Color{
 					55,
 					60,
@@ -219,11 +228,12 @@ draw_menu :: proc() -> Menu_State {
 				},
 			)
 		}
+		quit_text :: "QUIT"
 		rl.DrawText(
-			"QUIT",
-			568,
+			quit_text,
+			button_x + (button_width - rl.MeasureText(quit_text, button_text_size)) / 2,
 			487,
-			28,
+			button_text_size,
 			rl.RAYWHITE,
 		)
 

@@ -1,15 +1,43 @@
 package main
 
+import "core:fmt"
 import "core:math"
+import "core:strings"
 import rl "vendor:raylib"
 
 SCREEN_W :: 1200
 SCREEN_H :: 700
-MAX_ENEMIES :: 20
+MAX_ENEMIES :: 25
+ENEMY_SIZE :: f32(50)
+ENEMY_FORMATION_SPACING :: f32(65)
 
 Game :: struct {
-	player: Player,
-	enemies: [MAX_ENEMIES]Enemy,
+	player:       Player,
+	enemies:      [MAX_ENEMIES]Enemy,
+	enemy_texture: rl.Texture2D,
+	enemy_begin_texture: rl.Texture2D,
+	enemy_vertical_direction: f32,
+	enemy_bullets: [MAX_ENEMY_BULLETS]Enemy_Bullet,
+	smoke:        Smoke_Effect,
+	walls:        [dynamic]Wall,
+}
+
+load_texture_asset :: proc(name: string) -> rl.Texture2D {
+	candidates := [?]string{
+		fmt.tprintf("assets/%s", name),
+		fmt.tprintf("../assets/%s", name),
+		name,
+	}
+
+	for path in candidates {
+		cstr := strings.clone_to_cstring(path, context.temp_allocator)
+		if rl.FileExists(cstr) {
+			return rl.LoadTexture(cstr)
+		}
+	}
+
+	fallback := strings.clone_to_cstring(fmt.tprintf("../assets/%s", name), context.temp_allocator)
+	return rl.LoadTexture(fallback)
 }
 
 // Utility
@@ -37,35 +65,60 @@ normalize :: proc(v: rl.Vector2) -> rl.Vector2 {
 
 // Enemy
 
-spawn_enemy :: proc(game: ^Game) {
-	for &enemy in game.enemies {
-		if !enemy.alive {
-			enemy = Enemy{
-				position = rl.Vector2{
-					f32(rl.GetRandomValue(50, SCREEN_W - 50)),
-					f32(rl.GetRandomValue(50, SCREEN_H - 50)),
-				},
-				speed = 100,
-				radius = 20,
-				health = 100,
-				damage = 10,
-				alive = true,
-			}
+spawn_level_one_enemies :: proc(game: ^Game) {
+	player_starts_left := game.player.position.x < f32(SCREEN_W) / 2
+	formation_center_x := f32(SCREEN_W) * 3 / 4
+	if player_starts_left {
+		formation_center_x = f32(SCREEN_W) * 3 / 4
+	} else {
+		formation_center_x = f32(SCREEN_W) / 4
+	}
 
-			return
+	enemy_index := 0
+	for row := 0; row < 5; row += 1 {
+		for column := 0; column < 5; column += 1 {
+			enemy := &game.enemies[enemy_index]
+			enemy.position = rl.Vector2{
+				formation_center_x + (f32(column) - 2) * ENEMY_FORMATION_SPACING,
+				f32(SCREEN_H) / 2 + (f32(row) - 2) * ENEMY_FORMATION_SPACING,
+			}
+			enemy.speed = 100
+			enemy.radius = 20
+			enemy.health = 100
+			enemy.damage = 10
+			enemy.beginner = column >= 2
+			enemy.formation_column = i32(column)
+			enemy.fire_timer = f32(enemy_index) * 0.04
+			enemy.alive = true
+			enemy_index += 1
 		}
 	}
 }
 
 update_enemies :: proc(game: ^Game, dt: f32) {
+	vertical_delta := game.enemies[0].speed * game.enemy_vertical_direction * dt
+	min_y := ENEMY_SIZE / 2
+	max_y := f32(SCREEN_H) - ENEMY_SIZE / 2
+
 	for &enemy in game.enemies {
 		if !enemy.alive do continue
+		enemy.position.y += vertical_delta
+	}
 
-		direction := normalize(
-			game.player.position - enemy.position,
-		)
+	hit_boundary := false
+	for &enemy in game.enemies {
+		if !enemy.alive do continue
+		if enemy.position.y < min_y {
+			enemy.position.y = min_y
+			hit_boundary = true
+		} else if enemy.position.y > max_y {
+			enemy.position.y = max_y
+			hit_boundary = true
+		}
+	}
 
-		enemy.position += direction * enemy.speed * dt
+	if hit_boundary {
+		game.enemy_vertical_direction *= -1
 	}
 }
 
@@ -73,10 +126,35 @@ draw_enemies :: proc(game: ^Game) {
 	for enemy in game.enemies {
 		if !enemy.alive do continue
 
-		rl.DrawCircleV(
-			enemy.position,
-			enemy.radius,
-			rl.Color{244, 87, 83, 255},
+		texture := game.enemy_texture
+		if enemy.beginner {
+			texture = game.enemy_begin_texture
+		}
+
+		source := rl.Rectangle{
+			0,
+			0,
+			f32(texture.width),
+			f32(texture.height),
+		}
+		destination := rl.Rectangle{
+			enemy.position.x,
+			enemy.position.y,
+			ENEMY_SIZE,
+			ENEMY_SIZE,
+		}
+		origin := rl.Vector2{
+			ENEMY_SIZE / 2,
+			ENEMY_SIZE / 2,
+		}
+
+		rl.DrawTexturePro(
+			texture,
+			source,
+			destination,
+			origin,
+			0,
+			rl.WHITE,
 		)
 	}
 }
@@ -84,16 +162,31 @@ draw_enemies :: proc(game: ^Game) {
 // Player
 
 update_player :: proc(game: ^Game, dt: f32) {
+	turn_speed :: f32(180)
 	move := rl.Vector2{}
 
-	if rl.IsKeyDown(.W) do move.y -= 1
-	if rl.IsKeyDown(.S) do move.y += 1
-	if rl.IsKeyDown(.A) do move.x -= 1
-	if rl.IsKeyDown(.D) do move.x += 1
+	if rl.IsKeyDown(.A) do game.player.rotation -= turn_speed * dt
+	if rl.IsKeyDown(.D) do game.player.rotation += turn_speed * dt
 
+	angle := f64(game.player.rotation) * math.PI / 180.0
+	forward := rl.Vector2{
+		f32(math.cos(angle)),
+		f32(math.sin(angle)),
+	}
+
+	if rl.IsKeyDown(.W) do move += forward
+	if rl.IsKeyDown(.S) do move -= forward
+
+	game.player.moving = length(move) > 0
 	move = normalize(move)
 
-	game.player.position += move * game.player.speed * dt
+	// Move X and resolve wall collisions
+	game.player.position.x += move.x * game.player.speed * dt
+	resolve_wall_collisions(&game.player.position, game.player.radius, game.walls[:])
+
+	// Move Y and resolve wall collisions
+	game.player.position.y += move.y * game.player.speed * dt
+	resolve_wall_collisions(&game.player.position, game.player.radius, game.walls[:])
 
 	// Keep player inside screen
 	game.player.position.x = clamp(
@@ -134,7 +227,7 @@ draw_player :: proc(player: ^Player) {
 		source,
 		destination,
 		origin,
-		0,
+		player.rotation,
 		rl.WHITE,
 	)
 }
@@ -162,51 +255,58 @@ main :: proc() {
 
 	// Load Assets
 
-	player_texture := rl.LoadTexture(
-		"../assets/spaceship.png",
-	)
-
+	player_texture := load_texture_asset("spaceship.png")
+	enemy_texture := load_texture_asset("alien.png")
+	enemy_begin_texture := load_texture_asset("alien-begin.png")
 	defer rl.UnloadTexture(player_texture)
+	defer rl.UnloadTexture(enemy_texture)
+	defer rl.UnloadTexture(enemy_begin_texture)
 
-	// Create Game
+	// Create Game & Load Walls (from walls.txt)
+
+	walls, player_spawn, _ := load_walls_from_file("walls.txt")
 
 	game := Game{
 		player = Player{
-			position = rl.Vector2{
-				f32(SCREEN_W) / 2,
-				f32(SCREEN_H) / 2,
-			},
-
-			radius = 20,
-			speed = 300,
-			health = 100,
-
-			texture = player_texture,
+			position = player_spawn,
+			rotation = 0,
+			moving   = false,
+			radius   = 20,
+			speed    = 300,
+			health   = 100,
+			texture  = player_texture,
 		},
+		enemy_texture = enemy_texture,
+		enemy_begin_texture = enemy_begin_texture,
+		enemy_vertical_direction = 1,
+		walls = walls,
 	}
+	defer delete(game.walls)
 
 	// Spawn Enemies
 
-	for i := 0; i < 5; i += 1 {
-		spawn_enemy(&game)
-	}
+	spawn_level_one_enemies(&game)
 
 	// Main Game Loop
 
 	for !rl.WindowShouldClose() {
 		dt := rl.GetFrameTime()
 
-
 		update_player(&game, dt)
+		update_smoke(&game.smoke, &game.player, dt)
 		update_enemies(&game, dt)
+		update_enemy_bullets(&game, dt)
 
+		if player_reached_level_door(&game) {
+			show_level_two_placeholder()
+			return
+		}
 
 		rl.BeginDrawing()
 
 		rl.ClearBackground(
 			rl.Color{12, 18, 31, 255},
 		)
-
 
 		for x: i32 = 0; x <= SCREEN_W; x += 50 {
 			rl.DrawLine(
@@ -228,8 +328,12 @@ main :: proc() {
 			)
 		}
 
+		draw_walls(game.walls[:])
 		draw_enemies(&game)
+		draw_enemy_bullets(&game)
+		draw_level_door(&game)
 
+		draw_smoke(&game.smoke)
 		draw_player(&game.player)
 
 		rl.DrawText(
@@ -240,8 +344,12 @@ main :: proc() {
 			rl.RAYWHITE,
 		)
 
+		health_text := strings.clone_to_cstring(
+			fmt.tprintf("Health: %d", game.player.health),
+			context.temp_allocator,
+		)
 		rl.DrawText(
-			"Health: 100",
+			health_text,
 			20,
 			50,
 			20,
