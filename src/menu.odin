@@ -38,10 +38,6 @@ draw_menu :: proc() -> Menu_State {
 			quit_button,
 		)
 
-		// -----------------------------------------
-		// Button Input
-		// -----------------------------------------
-
 		if play_hovered && rl.IsMouseButtonPressed(.LEFT) {
 			return Menu_State.Playing
 		}
@@ -50,7 +46,6 @@ draw_menu :: proc() -> Menu_State {
 			rl.CloseWindow()
 			return Menu_State.Title
 		}
-
 
 		rl.BeginDrawing()
 

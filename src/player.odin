@@ -10,4 +10,5 @@ Player :: struct {
 	speed: f32,
 	health: i32,
 	texture: rl.Texture2D,
+	shoot_timer: f32,
 }

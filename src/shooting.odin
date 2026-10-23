@@ -1,15 +1,88 @@
 package main
 
+import "core:math"
+import "../data"
 import rl "vendor:raylib"
-
-MAX_ENEMY_BULLETS :: 100
-ENEMY_BULLET_SPEED :: f32(200)
 
 Enemy_Bullet :: struct {
 	position: rl.Vector2,
 	velocity: rl.Vector2,
 	damage: i32,
 	active: bool,
+}
+
+Player_Bullet :: struct {
+	position: rl.Vector2,
+	velocity: rl.Vector2,
+	damage: i32,
+	active: bool,
+}
+
+spawn_player_bullet :: proc(game: ^Game) {
+	for &bullet in game.player_bullets {
+		if bullet.active do continue
+
+		angle := f64(game.player.rotation) * math.PI / 180.0
+		direction := rl.Vector2{
+			f32(math.cos(angle)),
+			f32(math.sin(angle)),
+		}
+		bullet = Player_Bullet{
+			position = game.player.position + direction * (game.player.radius + data.Player_Shooting.Spawn_Offset),
+			velocity = direction * data.Player_Shooting.Speed,
+			damage = data.Player_Shooting.Damage,
+			active = true,
+		}
+		return
+	}
+}
+
+update_player_bullets :: proc(game: ^Game, dt: f32) {
+	game.player.shoot_timer -= dt
+	if rl.IsKeyDown(.SPACE) && game.player.shoot_timer <= 0 {
+		spawn_player_bullet(game)
+		game.player.shoot_timer = data.Player_Shooting.Cooldown
+	}
+
+	for &bullet in game.player_bullets {
+		if !bullet.active do continue
+
+		bullet.position += bullet.velocity * dt
+		if bullet.position.x < 0 || bullet.position.x > f32(SCREEN_W) ||
+			bullet.position.y < 0 || bullet.position.y > f32(SCREEN_H) {
+			bullet.active = false
+			continue
+		}
+
+		hit_wall := false
+		for &wall in game.walls {
+			if !wall.active || !point_in_rect(bullet.position, wall.rect) do continue
+			bullet.active = false
+			hit_wall = true
+			break
+		}
+		if hit_wall do continue
+
+		for &enemy in game.enemies {
+			if !enemy.alive do continue
+			if length(bullet.position - enemy.position) > enemy.radius + data.Player_Shooting.Radius do continue
+
+			enemy.health -= bullet.damage
+			if enemy.health <= 0 {
+				enemy.health = 0
+				enemy.alive = false
+			}
+			bullet.active = false
+			break
+		}
+	}
+}
+
+draw_player_bullets :: proc(game: ^Game) {
+	for bullet in game.player_bullets {
+		if !bullet.active do continue
+		rl.DrawCircleV(bullet.position, data.Player_Shooting.Radius, rl.Color{110, 220, 255, 255})
+	}
 }
 
 spawn_enemy_bullet :: proc(game: ^Game, position, target: rl.Vector2) {
@@ -20,8 +93,8 @@ spawn_enemy_bullet :: proc(game: ^Game, position, target: rl.Vector2) {
 		if bullet.active do continue
 		bullet = Enemy_Bullet{
 			position = position,
-			velocity = direction * ENEMY_BULLET_SPEED,
-			damage = 10,
+			velocity = direction * data.Enemy.Bullet_Speed,
+			damage = data.Enemy.Bullet_Damage,
 			active = true,
 		}
 		return
@@ -65,7 +138,7 @@ update_enemy_bullets :: proc(game: ^Game, dt: f32) {
 		enemy.fire_timer -= dt
 		if enemy.fire_timer <= 0 {
 			spawn_enemy_bullet(game, enemy.position, game.player.position)
-			enemy.fire_timer = 1.5
+			enemy.fire_timer = data.Enemy.Fire_Interval
 		}
 	}
 
@@ -93,7 +166,7 @@ update_enemy_bullets :: proc(game: ^Game, dt: f32) {
 		}
 		if hit_wall do continue
 
-		if length(bullet.position - game.player.position) <= game.player.radius + 5 {
+		if length(bullet.position - game.player.position) <= game.player.radius + data.Enemy.Bullet_Radius {
 			game.player.health -= bullet.damage
 			if game.player.health < 0 {
 				game.player.health = 0
@@ -106,6 +179,6 @@ update_enemy_bullets :: proc(game: ^Game, dt: f32) {
 draw_enemy_bullets :: proc(game: ^Game) {
 	for bullet in game.enemy_bullets {
 		if !bullet.active do continue
-		rl.DrawCircleV(bullet.position, 5, rl.Color{255, 100, 70, 255})
+		rl.DrawCircleV(bullet.position, data.Enemy.Bullet_Radius, rl.Color{255, 100, 70, 255})
 	}
 }

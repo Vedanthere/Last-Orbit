@@ -36,10 +36,9 @@ load_walls_from_file :: proc(preferred_path: string = "walls.txt") -> (walls: [d
 	}
 
 	if found_path == "" {
-		// Fallback default U-shaped barricade on the left side of the screen
+		// Wal
 		tile_size := DEFAULT_TILE_SIZE
 
-		// Top arm (row 4, cols 2..5)
 		for col in 2 ..= 5 {
 			append(&walls, Wall{
 				rect = rl.Rectangle{f32(col) * tile_size, 4 * tile_size, tile_size, tile_size},
@@ -140,8 +139,6 @@ draw_wall :: proc(wall: ^Wall) {
 	if !wall.active do return
 
 	r := wall.rect
-
-	// Outer armored hull base (deep space navy / titanium slate)
 	damage_ratio := f32(wall.health) / 100
 	rl.DrawRectangleRec(r, rl.Color{
 		u8(22 + 35 * (1 - damage_ratio)),
@@ -160,7 +157,6 @@ draw_wall :: proc(wall: ^Wall) {
 	}
 	rl.DrawRectangleRec(inner_rec, rl.Color{34, 46, 64, 255})
 
-	// Subtle diagonal reinforcement braces
 	rl.DrawLineEx(
 		rl.Vector2{inner_rec.x + 3, inner_rec.y + 3},
 		rl.Vector2{inner_rec.x + inner_rec.width - 3, inner_rec.y + inner_rec.height - 3},
@@ -183,7 +179,6 @@ draw_wall :: proc(wall: ^Wall) {
 		conduit_w,
 		conduit_h,
 	}
-	// Glowing energy seam
 	rl.DrawRectangleRec(conduit_rec, rl.Color{30, 150, 220, 220})
 	rl.DrawRectangle(
 		i32(conduit_rec.x + 2),
@@ -193,11 +188,9 @@ draw_wall :: proc(wall: ^Wall) {
 		rl.Color{130, 235, 255, 255},
 	)
 
-	// Center plasma emitter dot
 	center := rl.Vector2{r.x + r.width / 2, r.y + r.height / 2}
 	rl.DrawCircleV(center, 3, rl.Color{180, 245, 255, 255})
 
-	// 4 Corner armor bolts / rivets
 	bolt_offset :: f32(6)
 	bolt_color := rl.Color{65, 85, 115, 255}
 	rl.DrawCircle(i32(r.x + bolt_offset), i32(r.y + bolt_offset), 1.5, bolt_color)
@@ -205,7 +198,6 @@ draw_wall :: proc(wall: ^Wall) {
 	rl.DrawCircle(i32(r.x + bolt_offset), i32(r.y + r.height - bolt_offset), 1.5, bolt_color)
 	rl.DrawCircle(i32(r.x + r.width - bolt_offset), i32(r.y + r.height - bolt_offset), 1.5, bolt_color)
 
-	// Top/Left light reflection highlight (gives 3D metallic feel)
 	rl.DrawLineEx(
 		rl.Vector2{r.x, r.y},
 		rl.Vector2{r.x + r.width, r.y},
@@ -219,7 +211,6 @@ draw_wall :: proc(wall: ^Wall) {
 		rl.Color{75, 145, 210, 200},
 	)
 
-	// Bottom/Right shadow
 	rl.DrawLineEx(
 		rl.Vector2{r.x, r.y + r.height},
 		rl.Vector2{r.x + r.width, r.y + r.height},
@@ -233,7 +224,6 @@ draw_wall :: proc(wall: ^Wall) {
 		rl.Color{14, 20, 30, 220},
 	)
 
-	// Outer border frame
 	rl.DrawRectangleLinesEx(r, 1, rl.Color{40, 100, 160, 180})
 
 	if wall.health < 100 {

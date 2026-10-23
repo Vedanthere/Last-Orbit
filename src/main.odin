@@ -3,21 +3,19 @@ package main
 import "core:fmt"
 import "core:math"
 import "core:strings"
+import "../data"
 import rl "vendor:raylib"
 
 SCREEN_W :: 1200
 SCREEN_H :: 700
-MAX_ENEMIES :: 25
-ENEMY_SIZE :: f32(50)
-ENEMY_FORMATION_SPACING :: f32(65)
-
 Game :: struct {
 	player:       Player,
-	enemies:      [MAX_ENEMIES]Enemy,
+	enemies:      [data.Enemy.Max_Enemies]Enemy,
 	enemy_texture: rl.Texture2D,
 	enemy_begin_texture: rl.Texture2D,
 	enemy_vertical_direction: f32,
-	enemy_bullets: [MAX_ENEMY_BULLETS]Enemy_Bullet,
+	player_bullets: [data.Player_Shooting.Max_Bullets]Player_Bullet,
+	enemy_bullets: [data.Enemy.Max_Bullets]Enemy_Bullet,
 	smoke:        Smoke_Effect,
 	walls:        [dynamic]Wall,
 }
@@ -40,7 +38,6 @@ load_texture_asset :: proc(name: string) -> rl.Texture2D {
 	return rl.LoadTexture(fallback)
 }
 
-// Utility
 //keeps player within the range of the screen
 clamp :: proc(value, low, high: f32) -> f32 {
 	return math.max(low, math.min(value, high))
@@ -63,8 +60,6 @@ normalize :: proc(v: rl.Vector2) -> rl.Vector2 {
 	}
 }
 
-// Enemy
-
 spawn_level_one_enemies :: proc(game: ^Game) {
 	player_starts_left := game.player.position.x < f32(SCREEN_W) / 2
 	formation_center_x := f32(SCREEN_W) * 3 / 4
@@ -75,20 +70,20 @@ spawn_level_one_enemies :: proc(game: ^Game) {
 	}
 
 	enemy_index := 0
-	for row := 0; row < 5; row += 1 {
-		for column := 0; column < 5; column += 1 {
+	for row: i32 = 0; row < data.Enemy.Formation_Rows; row += 1 {
+		for column: i32 = 0; column < data.Enemy.Formation_Columns; column += 1 {
 			enemy := &game.enemies[enemy_index]
 			enemy.position = rl.Vector2{
-				formation_center_x + (f32(column) - 2) * ENEMY_FORMATION_SPACING,
-				f32(SCREEN_H) / 2 + (f32(row) - 2) * ENEMY_FORMATION_SPACING,
+				formation_center_x + (f32(column) - 2) * data.Enemy.Formation_Spacing,
+				f32(SCREEN_H) / 2 + (f32(row) - 2) * data.Enemy.Formation_Spacing,
 			}
-			enemy.speed = 100
-			enemy.radius = 20
-			enemy.health = 100
-			enemy.damage = 10
-			enemy.beginner = column >= 2
+			enemy.speed = data.Enemy.Speed
+			enemy.radius = data.Enemy.Radius
+			enemy.health = data.Enemy.Health
+			enemy.damage = data.Enemy.Damage
+			enemy.beginner = column >= data.Enemy.Beginner_Column
 			enemy.formation_column = i32(column)
-			enemy.fire_timer = f32(enemy_index) * 0.04
+			enemy.fire_timer = f32(enemy_index) * data.Enemy.Fire_Stagger
 			enemy.alive = true
 			enemy_index += 1
 		}
@@ -97,8 +92,8 @@ spawn_level_one_enemies :: proc(game: ^Game) {
 
 update_enemies :: proc(game: ^Game, dt: f32) {
 	vertical_delta := game.enemies[0].speed * game.enemy_vertical_direction * dt
-	min_y := ENEMY_SIZE / 2
-	max_y := f32(SCREEN_H) - ENEMY_SIZE / 2
+	min_y := data.Enemy.Size / 2
+	max_y := f32(SCREEN_H) - data.Enemy.Size / 2
 
 	for &enemy in game.enemies {
 		if !enemy.alive do continue
@@ -140,12 +135,12 @@ draw_enemies :: proc(game: ^Game) {
 		destination := rl.Rectangle{
 			enemy.position.x,
 			enemy.position.y,
-			ENEMY_SIZE,
-			ENEMY_SIZE,
+			data.Enemy.Size,
+			data.Enemy.Size,
 		}
 		origin := rl.Vector2{
-			ENEMY_SIZE / 2,
-			ENEMY_SIZE / 2,
+			data.Enemy.Size / 2,
+			data.Enemy.Size / 2,
 		}
 
 		rl.DrawTexturePro(
@@ -271,9 +266,9 @@ main :: proc() {
 			position = player_spawn,
 			rotation = 0,
 			moving   = false,
-			radius   = 20,
-			speed    = 300,
-			health   = 100,
+			radius   = data.Player.Radius,
+			speed    = data.Player.Speed,
+			health   = data.Player.Health,
 			texture  = player_texture,
 		},
 		enemy_texture = enemy_texture,
@@ -293,6 +288,7 @@ main :: proc() {
 		dt := rl.GetFrameTime()
 
 		update_player(&game, dt)
+		update_player_bullets(&game, dt)
 		update_smoke(&game.smoke, &game.player, dt)
 		update_enemies(&game, dt)
 		update_enemy_bullets(&game, dt)
@@ -330,6 +326,7 @@ main :: proc() {
 
 		draw_walls(game.walls[:])
 		draw_enemies(&game)
+		draw_player_bullets(&game)
 		draw_enemy_bullets(&game)
 		draw_level_door(&game)
 
@@ -343,6 +340,13 @@ main :: proc() {
 			24,
 			rl.RAYWHITE,
 		)
+		rl.DrawText(
+			"SPACE - Shoot",
+			20,
+			80,
+			20,
+			rl.RAYWHITE,
+		)
 
 		health_text := strings.clone_to_cstring(
 			fmt.tprintf("Health: %d", game.player.health),
@@ -351,7 +355,7 @@ main :: proc() {
 		rl.DrawText(
 			health_text,
 			20,
-			50,
+			110,
 			20,
 			rl.RAYWHITE,
 		)
