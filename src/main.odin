@@ -20,6 +20,14 @@ Game :: struct {
 	walls:        [dynamic]Wall,
 }
 
+Campaign_State :: struct {
+	health:    i32,
+	ammo:      i32,
+	fuel:      f32,
+	lives:     i32,
+	life_lost: bool,
+}
+
 load_texture_asset :: proc(name: string) -> rl.Texture2D {
 	candidates := [?]string{
 		fmt.tprintf("assets/%s", name),
@@ -83,6 +91,7 @@ spawn_level_one_enemies :: proc(game: ^Game) {
 			enemy.damage = data.Enemy.Damage
 			enemy.beginner = column >= data.Enemy.Beginner_Column
 			enemy.formation_column = i32(column)
+			enemy.formation_row = i32(row)
 			enemy.fire_timer = f32(enemy_index) * data.Enemy.Fire_Stagger
 			enemy.alive = true
 			enemy_index += 1
@@ -156,12 +165,15 @@ draw_enemies :: proc(game: ^Game) {
 
 // Player
 
-update_player :: proc(game: ^Game, dt: f32) {
+update_player :: proc(game: ^Game, campaign: ^Campaign_State, dt: f32) {
 	turn_speed :: f32(180)
 	move := rl.Vector2{}
 
-	if rl.IsKeyDown(.A) do game.player.rotation -= turn_speed * dt
-	if rl.IsKeyDown(.D) do game.player.rotation += turn_speed * dt
+	if rl.IsKeyPressed(.A) || rl.IsKeyPressed(.D) {
+		campaign.fuel = math.max(campaign.fuel - 1.0, 0.0)
+	}
+	if rl.IsKeyDown(.A) && campaign.fuel > 0 do game.player.rotation -= turn_speed * dt
+	if rl.IsKeyDown(.D) && campaign.fuel > 0 do game.player.rotation += turn_speed * dt
 
 	angle := f64(game.player.rotation) * math.PI / 180.0
 	forward := rl.Vector2{
@@ -169,8 +181,11 @@ update_player :: proc(game: ^Game, dt: f32) {
 		f32(math.sin(angle)),
 	}
 
-	if rl.IsKeyDown(.W) do move += forward
-	if rl.IsKeyDown(.S) do move -= forward
+	if rl.IsKeyPressed(.W) || rl.IsKeyPressed(.S) {
+		campaign.fuel = math.max(campaign.fuel - 1.0, 0.0)
+	}
+	if rl.IsKeyDown(.W) && campaign.fuel > 0 do move += forward
+	if rl.IsKeyDown(.S) && campaign.fuel > 0 do move -= forward
 
 	game.player.moving = length(move) > 0
 	move = normalize(move)
@@ -195,6 +210,7 @@ update_player :: proc(game: ^Game, dt: f32) {
 		game.player.radius,
 		f32(SCREEN_H) - game.player.radius,
 	)
+
 }
 
 draw_player :: proc(player: ^Player) {
@@ -244,16 +260,31 @@ main :: proc() {
 
 	menu_state := draw_menu()
 
-	if menu_state != Menu_State.Playing {
+	if menu_state == Menu_State.Title {
 		return
+	}
+
+	campaign := Campaign_State{
+		health = data.Player.Health,
+		ammo = 100,
+		fuel = 100.0,
+		lives = 3,
 	}
 
 	// Load Assets
 
 	player_texture := load_texture_asset("spaceship.png")
+	level_two_player_texture := load_texture_asset("player.png")
+	player_shooting_texture := load_texture_asset("player-shooting.png")
+	level_environment_texture := load_texture_asset("level-environment.png")
+	walkable_alien_texture := load_texture_asset("walkable-alien.png")
 	enemy_texture := load_texture_asset("alien.png")
 	enemy_begin_texture := load_texture_asset("alien-begin.png")
 	defer rl.UnloadTexture(player_texture)
+	defer rl.UnloadTexture(level_two_player_texture)
+	defer rl.UnloadTexture(player_shooting_texture)
+	defer rl.UnloadTexture(level_environment_texture)
+	defer rl.UnloadTexture(walkable_alien_texture)
 	defer rl.UnloadTexture(enemy_texture)
 	defer rl.UnloadTexture(enemy_begin_texture)
 
@@ -287,14 +318,35 @@ main :: proc() {
 	for !rl.WindowShouldClose() {
 		dt := rl.GetFrameTime()
 
-		update_player(&game, dt)
-		update_player_bullets(&game, dt)
+		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
+			game.player.position = player_spawn
+			game.player.health = data.Player.Health
+			campaign.health = game.player.health
+			campaign.life_lost = false
+		}
+
+		game.player.health = campaign.health
+		update_player(&game, &campaign, dt)
+		update_player_bullets(&game, &campaign, dt)
 		update_smoke(&game.smoke, &game.player, dt)
 		update_enemies(&game, dt)
 		update_enemy_bullets(&game, dt)
 
+		campaign.health = game.player.health
+		if game.player.health <= 0 && !campaign.life_lost {
+			campaign.lives -= 1
+			campaign.life_lost = true
+		}
+
 		if player_reached_level_door(&game) {
-			show_level_two_placeholder()
+			show_level_two_animation(
+				&campaign,
+				player_texture,
+				level_two_player_texture,
+				player_shooting_texture,
+				level_environment_texture,
+				walkable_alien_texture,
+			)
 			return
 		}
 
@@ -333,32 +385,38 @@ main :: proc() {
 		draw_smoke(&game.smoke)
 		draw_player(&game.player)
 
-		rl.DrawText(
-			"WASD - Move",
-			20,
-			20,
-			24,
-			rl.RAYWHITE,
-		)
-		rl.DrawText(
-			"SPACE - Shoot",
-			20,
-			80,
-			20,
-			rl.RAYWHITE,
-		)
-
-		health_text := strings.clone_to_cstring(
-			fmt.tprintf("Health: %d", game.player.health),
+		health_str := strings.clone_to_cstring(
+			fmt.tprintf("HEALTH: %d", game.player.health),
 			context.temp_allocator,
 		)
 		rl.DrawText(
-			health_text,
-			20,
-			110,
-			20,
-			rl.RAYWHITE,
+			health_str,
+			25,
+			25,
+			16,
+			game.player.health > 30 ? rl.Color{80, 240, 160, 255} : rl.Color{255, 80, 80, 255},
 		)
+		ammo_str := strings.clone_to_cstring(
+			fmt.tprintf("AMMO: %d   LIVES: %d/3", campaign.ammo, campaign.lives),
+			context.temp_allocator,
+		)
+		rl.DrawText(ammo_str, 25, 45, 16, rl.Color{120, 200, 255, 255})
+		fuel_str := strings.clone_to_cstring(
+			fmt.tprintf("FUEL: %d%%", i32(campaign.fuel)),
+			context.temp_allocator,
+		)
+		rl.DrawText(fuel_str, 25, 65, 16, rl.Color{240, 180, 60, 255})
+		if campaign.health <= 0 {
+			message := strings.clone_to_cstring("Couldn't survive before the Last Orbit", context.temp_allocator)
+			rl.DrawRectangle(0, 0, SCREEN_W, SCREEN_H, rl.Color{10, 14, 24, 200})
+			if campaign.lives <= 0 {
+				rl.DrawText(message, (SCREEN_W - rl.MeasureText(message, 28)) / 2, 300, 28, rl.Color{255, 70, 80, 255})
+			} else {
+				rl.DrawText("MISSION FAILED", (SCREEN_W - rl.MeasureText("MISSION FAILED", 32)) / 2, 280, 32, rl.Color{255, 70, 80, 255})
+				rl.DrawText("Press [R] to Respawn", (SCREEN_W - rl.MeasureText("Press [R] to Respawn", 18)) / 2, 325, 18, rl.RAYWHITE)
+			}
+			rl.DrawText("Press [ESC] to Exit", (SCREEN_W - rl.MeasureText("Press [ESC] to Exit", 16)) / 2, 350, 16, rl.RAYWHITE)
+		}
 
 		rl.EndDrawing()
 	}

@@ -11,19 +11,19 @@ draw_menu :: proc() -> Menu_State {
 	for !rl.WindowShouldClose() {
 
 		mouse := rl.GetMousePosition()
-		button_width := i32(200)
-		button_height := i32(60)
+		button_width := i32(280)
+		button_height := i32(50)
 		button_x := (SCREEN_W - button_width) / 2
 		play_button := rl.Rectangle{
 			f32(button_x),
-			380,
+			350,
 			f32(button_width),
 			f32(button_height),
 		}
 
 		quit_button := rl.Rectangle{
 			f32(button_x),
-			470,
+			420,
 			f32(button_width),
 			f32(button_height),
 		}
@@ -38,7 +38,7 @@ draw_menu :: proc() -> Menu_State {
 			quit_button,
 		)
 
-		if play_hovered && rl.IsMouseButtonPressed(.LEFT) {
+		if (play_hovered && rl.IsMouseButtonPressed(.LEFT)) || rl.IsKeyPressed(.ONE) {
 			return Menu_State.Playing
 		}
 
@@ -135,102 +135,83 @@ draw_menu :: proc() -> Menu_State {
 			rl.RAYWHITE,
 		)
 		title :: "LAST ORBIT"
-		title_size :: i32(80)
+		title_size :: i32(48)
 		rl.DrawText(
 			title,
 			(SCREEN_W - rl.MeasureText(title, title_size)) / 2,
-			150,
+			170,
 			title_size,
 			rl.RAYWHITE,
 		)
 
 		subtitle :: "Three Lives. One Escape."
-		subtitle_size :: i32(24)
+		subtitle_size :: i32(18)
 		rl.DrawText(
 			subtitle,
 			(SCREEN_W - rl.MeasureText(subtitle, subtitle_size)) / 2,
-			245,
+			235,
 			subtitle_size,
-			rl.Color{
-				160,
-				170,
-				190,
-				255,
-			},
+			rl.Color{160, 175, 200, 255},
 		)
 
 		if play_hovered {
 			rl.DrawRectangle(
 				button_x,
-				380,
+				340,
 				button_width,
 				button_height,
-				rl.Color{
-					60,
-					110,
-					190,
-					255,
-				},
+				rl.Color{55, 95, 160, 255},
 			)
 		} else {
 			rl.DrawRectangle(
 				button_x,
-				380,
+				340,
 				button_width,
 				button_height,
-				rl.Color{
-					40,
-					80,
-					140,
-					255,
-				},
+				rl.Color{30, 55, 95, 255},
 			)
 		}
+		rl.DrawRectangleLines(button_x, 340, button_width, button_height, rl.Color{70, 110, 170, 255})
 
-		button_text_size :: i32(28)
-		play_text :: "PLAY"
+		btn_text_size :: i32(16)
+		play_text :: "PLAY LEVEL 1"
 		rl.DrawText(
 			play_text,
-			button_x + (button_width - rl.MeasureText(play_text, button_text_size)) / 2,
-			397,
-			button_text_size,
+			button_x + (button_width - rl.MeasureText(play_text, btn_text_size)) / 2,
+			356,
+			btn_text_size,
 			rl.RAYWHITE,
 		)
+
 		if quit_hovered {
 			rl.DrawRectangle(
 				button_x,
-				470,
+				410,
 				button_width,
 				button_height,
-				rl.Color{
-					80,
-					85,
-					100,
-					255,
-				},
+				rl.Color{70, 75, 88, 255},
 			)
 		} else {
 			rl.DrawRectangle(
 				button_x,
-				470,
+				410,
 				button_width,
 				button_height,
-				rl.Color{
-					55,
-					60,
-					75,
-					255,
-				},
+				rl.Color{40, 44, 52, 255},
 			)
 		}
+		rl.DrawRectangleLines(button_x, 410, button_width, button_height, rl.Color{75, 80, 95, 255})
+
 		quit_text :: "QUIT"
 		rl.DrawText(
 			quit_text,
-			button_x + (button_width - rl.MeasureText(quit_text, button_text_size)) / 2,
-			487,
-			button_text_size,
+			button_x + (button_width - rl.MeasureText(quit_text, btn_text_size)) / 2,
+			426,
+			btn_text_size,
 			rl.RAYWHITE,
 		)
+
+		rl.DrawText("WASD: Move    SPACE: Shoot", 430, 530, 16, rl.Color{180, 200, 225, 255})
 
 		rl.EndDrawing()
 	}

@@ -7,7 +7,7 @@ Player_Data :: struct {
 }
 
 Player :: Player_Data{
-	Radius = 20,
+	Radius = 32,
 	Speed = 300,
 	Health = 100,
 }

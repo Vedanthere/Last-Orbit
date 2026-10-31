@@ -37,10 +37,11 @@ spawn_player_bullet :: proc(game: ^Game) {
 	}
 }
 
-update_player_bullets :: proc(game: ^Game, dt: f32) {
+update_player_bullets :: proc(game: ^Game, campaign: ^Campaign_State, dt: f32) {
 	game.player.shoot_timer -= dt
-	if rl.IsKeyDown(.SPACE) && game.player.shoot_timer <= 0 {
+	if rl.IsKeyDown(.SPACE) && game.player.shoot_timer <= 0 && campaign.ammo > 0 {
 		spawn_player_bullet(game)
+		campaign.ammo -= 1
 		game.player.shoot_timer = data.Player_Shooting.Cooldown
 	}
 
@@ -57,6 +58,11 @@ update_player_bullets :: proc(game: ^Game, dt: f32) {
 		hit_wall := false
 		for &wall in game.walls {
 			if !wall.active || !point_in_rect(bullet.position, wall.rect) do continue
+			wall.health -= 10 // same wall damage as enemy bullets; bullet.damage is for enemies
+			if wall.health <= 0 {
+				wall.health = 0
+				wall.active = false
+			}
 			bullet.active = false
 			hit_wall = true
 			break
@@ -118,18 +124,24 @@ enemy_column_eliminated :: proc(game: ^Game, column: i32) -> bool {
 	return found_enemy
 }
 
+enemy_row_front_pair_eliminated :: proc(game: ^Game, row: i32) -> bool {
+	first_enemy_alive := false
+	second_enemy_alive := false
+	for enemy in game.enemies {
+		if enemy.formation_row != row do continue
+		if enemy.formation_column == 0 {
+			first_enemy_alive = enemy.alive
+		} else if enemy.formation_column == 1 {
+			second_enemy_alive = enemy.alive
+		}
+	}
+	return !first_enemy_alive && !second_enemy_alive
+}
+
 enemy_can_fire :: proc(game: ^Game, enemy: ^Enemy) -> bool {
 	if !enemy.beginner do return false
 
-	switch enemy.formation_column {
-	case 2:
-		return enemy_column_eliminated(game, 0)
-	case 3, 4:
-		return enemy_column_eliminated(game, 0) &&
-			enemy_column_eliminated(game, 1)
-	}
-
-	return false
+	return enemy_row_front_pair_eliminated(game, enemy.formation_row)
 }
 
 update_enemy_bullets :: proc(game: ^Game, dt: f32) {
@@ -155,7 +167,7 @@ update_enemy_bullets :: proc(game: ^Game, dt: f32) {
 		hit_wall := false
 		for &wall in game.walls {
 			if !wall.active || !point_in_rect(bullet.position, wall.rect) do continue
-			wall.health -= bullet.damage
+			wall.health -= 10 // same wall damage as enemy bullets; bullet.damage is for enemies
 			if wall.health <= 0 {
 				wall.health = 0
 				wall.active = false

@@ -10,6 +10,7 @@ Enemy :: struct {
 	damage: i32,
 	beginner: bool,
 	formation_column: i32,
+	formation_row: i32,
 	fire_timer: f32,
 	alive: bool,
 }

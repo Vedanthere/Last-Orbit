@@ -5,4 +5,8 @@ I have created all the assets including spaceship, alien, walkable-alien, player
 |Copilot  | Enemy spawning   |  
 Copilot| Debugged player movement, adding and working with vectors and direction of the spaceship. |  
 |Copilot | Implemented smoke effects at the back of the spaceship. |
+|Copilot | Created an animation in which the player exits spaceship.png and lands on the environment. The player character uses player.png, and the environment uses level-environment.png|
+|Copilot | Checkpoint is cleared, the player respawns there after dying. |
+|Copilot | Player and an enemy are on the same platform, the enemy stops moving horizontally and shoots at the player| 
+|Copilot | The player cannot walk through enemies, preventing them from overlapping.|
 
