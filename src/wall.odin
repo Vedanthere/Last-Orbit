@@ -1,5 +1,4 @@
 package main
-
 import "core:math"
 import "core:os"
 import "core:strconv"
