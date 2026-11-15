@@ -174,7 +174,7 @@ draw_menu :: proc() -> Menu_State {
 		rl.DrawRectangleLines(button_x, 340, button_width, button_height, rl.Color{70, 110, 170, 255})
 
 		btn_text_size :: i32(16)
-		play_text :: "PLAY LEVEL 1"
+		play_text :: "PLAY"
 		rl.DrawText(
 			play_text,
 			button_x + (button_width - rl.MeasureText(play_text, btn_text_size)) / 2,

@@ -288,9 +288,8 @@ main :: proc() {
 	defer rl.UnloadTexture(enemy_texture)
 	defer rl.UnloadTexture(enemy_begin_texture)
 
-	// Create Game & Load Walls (from walls.txt)
-
-	walls, player_spawn, _ := load_walls_from_file("walls.txt")
+	// Create Game & Generate Level 1 Walls
+	walls, player_spawn := generate_level_one_walls()
 
 	game := Game{
 		player = Player{
@@ -325,12 +324,14 @@ main :: proc() {
 			campaign.life_lost = false
 		}
 
-		game.player.health = campaign.health
-		update_player(&game, &campaign, dt)
-		update_player_bullets(&game, &campaign, dt)
-		update_smoke(&game.smoke, &game.player, dt)
-		update_enemies(&game, dt)
-		update_enemy_bullets(&game, dt)
+		if campaign.health > 0 {
+			game.player.health = campaign.health
+			update_player(&game, &campaign, dt)
+			update_player_bullets(&game, &campaign, dt)
+			update_smoke(&game.smoke, &game.player, dt)
+			update_enemies(&game, dt)
+			update_enemy_bullets(&game, dt)
+		}
 
 		campaign.health = game.player.health
 		if game.player.health <= 0 && !campaign.life_lost {

@@ -550,7 +550,7 @@ show_level_two_animation :: proc(
 		// -------------------------------------------------------------
 		// ENEMIES UPDATE (12 Walkable Aliens)
 		// -------------------------------------------------------------
-		if !intro_active {
+		if campaign.health > 0 && !intro_active {
 			for &e in enemies {
 			if !e.alive do continue
 
@@ -632,7 +632,7 @@ show_level_two_animation :: proc(
 		// -------------------------------------------------------------
 		// BULLETS UPDATE & COLLISIONS
 		// -------------------------------------------------------------
-		if !intro_active {
+		if campaign.health > 0 && !intro_active {
 			for &b in bullets {
 			if !b.active do continue
 			b.position += b.velocity * dt

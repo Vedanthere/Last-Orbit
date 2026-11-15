@@ -1,11 +1,9 @@
 package main
 import "core:math"
-import "core:os"
-import "core:strconv"
-import "core:strings"
+import "../data"
 import rl "vendor:raylib"
 
-DEFAULT_TILE_SIZE :: f32(50)
+LEVEL1_WALL_TILE_SIZE :: f32(50)
 
 Wall :: struct {
 	rect:   rl.Rectangle,
@@ -13,136 +11,94 @@ Wall :: struct {
 	active: bool,
 }
 
-load_walls_from_file :: proc(preferred_path: string = "walls.txt") -> (walls: [dynamic]Wall, player_spawn: rl.Vector2, ok: bool) {
+append_level_one_wall :: proc(walls: ^[dynamic]Wall, col, row: i32) {
+	append(walls, Wall{
+		rect = rl.Rectangle{
+			f32(col) * LEVEL1_WALL_TILE_SIZE,
+			f32(row) * LEVEL1_WALL_TILE_SIZE,
+			LEVEL1_WALL_TILE_SIZE,
+			LEVEL1_WALL_TILE_SIZE,
+		},
+		health = 100,
+		active = true,
+	})
+}
+
+level_one_wall_has_clearance :: proc(walls: []Wall, tile: rl.Rectangle) -> bool {
+	// Two empty tiles must remain between any two generated wall tiles.
+	min_center_distance := LEVEL1_WALL_TILE_SIZE * 3.0
+	tile_center := rl.Vector2{
+		tile.x + tile.width / 2.0,
+		tile.y + tile.height / 2.0,
+	}
+
+	for wall in walls {
+		wall_center := rl.Vector2{
+			wall.rect.x + wall.rect.width / 2.0,
+			wall.rect.y + wall.rect.height / 2.0,
+		}
+		if math.abs(wall_center.x - tile_center.x) < min_center_distance &&
+			math.abs(wall_center.y - tile_center.y) < min_center_distance {
+			return false
+		}
+	}
+
+	return true
+}
+
+generate_level_one_walls :: proc() -> (walls: [dynamic]Wall, player_spawn: rl.Vector2) {
 	walls = make([dynamic]Wall)
-	player_spawn = rl.Vector2{225, f32(SCREEN_H) / 2}
-	has_player_spawn := false
+	player_spawn = rl.Vector2{LEVEL1_WALL_TILE_SIZE * 1.5, f32(SCREEN_H) / 2}
 
-	candidate_paths := [?]string{
-		preferred_path,
-		"walls.txt",
-		"../walls.txt",
-		"assets/walls.txt",
-		"../assets/walls.txt",
+	// The formation stays on the right side. Protect its entire vertical
+	// lane because the existing enemy movement moves the formation up and
+	// down after it spawns.
+	formation_center_x := f32(SCREEN_W) * 3 / 4
+	enemy_lane := rl.Rectangle{
+		formation_center_x -
+			2 * data.Enemy.Formation_Spacing -
+			data.Enemy.Size / 2 -
+			LEVEL1_WALL_TILE_SIZE,
+		0,
+		4 * data.Enemy.Formation_Spacing +
+			data.Enemy.Size +
+			2 * LEVEL1_WALL_TILE_SIZE,
+		f32(SCREEN_H),
 	}
 
-	found_path := ""
-	for path in candidate_paths {
-		if os.exists(path) {
-			found_path = path
-			break
-		}
-	}
+	// Generate sparse, random cover on both sides of the protected enemy
+	// lane. Keep the spawn side open so the player can leave the starting
+	// area, and leave the outer screen border open for travel around walls.
+	for col: i32 = 4; col <= 21; col += 1 {
+		for row: i32 = 1; row <= 12; row += 1 {
+			if rl.GetRandomValue(0, 99) >= 18 do continue
 
-	if found_path == "" {
-		// Wal
-		tile_size := DEFAULT_TILE_SIZE
-
-		for col in 2 ..= 5 {
-			append(&walls, Wall{
-				rect = rl.Rectangle{f32(col) * tile_size, 4 * tile_size, tile_size, tile_size},
-				health = 100,
-				active = true,
-			})
-		}
-		// Left back wall (rows 5..7, col 2)
-		for row in 5 ..= 7 {
-			append(&walls, Wall{
-				rect = rl.Rectangle{2 * tile_size, f32(row) * tile_size, tile_size, tile_size},
-				health = 100,
-				active = true,
-			})
-		}
-		// Bottom arm (row 8, cols 2..5)
-		for col in 2 ..= 5 {
-			append(&walls, Wall{
-				rect = rl.Rectangle{f32(col) * tile_size, 8 * tile_size, tile_size, tile_size},
-				health = 100,
-				active = true,
-			})
-		}
-
-		player_spawn = rl.Vector2{4 * tile_size + tile_size / 2, 6 * tile_size + tile_size / 2}
-		return walls, player_spawn, false
-	}
-
-	data, err := os.read_entire_file_from_path(found_path, context.allocator)
-	if err != nil {
-		return walls, player_spawn, false
-	}
-	defer delete(data)
-
-	content := string(data)
-	lines := strings.split_lines(content)
-	defer delete(lines)
-
-	tile_size := DEFAULT_TILE_SIZE
-	row := 0
-
-	for line in lines {
-		trimmed := strings.trim_space(line)
-
-		// Parse comments / settings
-		if strings.has_prefix(trimmed, "//") || strings.has_prefix(trimmed, ";") {
-			if strings.contains(trimmed, "tile_size") {
-				parts := strings.split(trimmed, ":")
-				defer delete(parts)
-				if len(parts) >= 2 {
-					val, parsed := strconv.parse_f32(strings.trim_space(parts[1]))
-					if parsed && val >= 10 && val <= 200 {
-						tile_size = val
-					}
-				}
+			tile := rl.Rectangle{
+				f32(col) * LEVEL1_WALL_TILE_SIZE,
+				f32(row) * LEVEL1_WALL_TILE_SIZE,
+				LEVEL1_WALL_TILE_SIZE,
+				LEVEL1_WALL_TILE_SIZE,
 			}
-			continue
+			if rl.CheckCollisionRecs(tile, enemy_lane) do continue
+			if !level_one_wall_has_clearance(walls[:], tile) do continue
+
+			append_level_one_wall(&walls, col, row)
 		}
-
-		if len(trimmed) == 0 do continue
-
-		col := 0
-		for i := 0; i < len(line); i += 1 {
-			ch := line[i]
-			if ch == '\r' do continue
-
-			if ch == '#' || ch == 'W' {
-				append(&walls, Wall{
-					rect = rl.Rectangle{
-						f32(col) * tile_size,
-						f32(row) * tile_size,
-						tile_size,
-						tile_size,
-					},
-					health = 100,
-					active = true,
-				})
-			} else if ch == 'P' {
-				player_spawn = rl.Vector2{
-					f32(col) * tile_size + tile_size / 2,
-					f32(row) * tile_size + tile_size / 2,
-				}
-				has_player_spawn = true
-			}
-			col += 1
-		}
-		row += 1
 	}
 
-	if !has_player_spawn {
-		player_spawn = rl.Vector2{225, f32(SCREEN_H) / 2}
-	}
-
-	return walls, player_spawn, true
+	return walls, player_spawn
 }
 
 draw_wall :: proc(wall: ^Wall) {
 	if !wall.active do return
 
 	r := wall.rect
-	damage_ratio := f32(wall.health) / 100
+	damage_ratio := clamp(f32(wall.health) / 100.0, 0.0, 1.0)
+	damage := 1.0 - damage_ratio
 	rl.DrawRectangleRec(r, rl.Color{
-		u8(22 + 35 * (1 - damage_ratio)),
-		u8(30 - 12 * (1 - damage_ratio)),
-		u8(44 - 12 * (1 - damage_ratio)),
+		u8(22 + 28 * damage),
+		u8(30 - 14 * damage),
+		u8(44 - 18 * damage),
 		255,
 	})
 
@@ -154,7 +110,12 @@ draw_wall :: proc(wall: ^Wall) {
 		r.width - inset * 2,
 		r.height - inset * 2,
 	}
-	rl.DrawRectangleRec(inner_rec, rl.Color{34, 46, 64, 255})
+	rl.DrawRectangleRec(inner_rec, rl.Color{
+		u8(34 + 22 * damage),
+		u8(46 - 18 * damage),
+		u8(64 - 28 * damage),
+		255,
+	})
 
 	rl.DrawLineEx(
 		rl.Vector2{inner_rec.x + 3, inner_rec.y + 3},
@@ -178,13 +139,23 @@ draw_wall :: proc(wall: ^Wall) {
 		conduit_w,
 		conduit_h,
 	}
-	rl.DrawRectangleRec(conduit_rec, rl.Color{30, 150, 220, 220})
+	rl.DrawRectangleRec(conduit_rec, rl.Color{
+		u8(30 + 90 * damage),
+		u8(150 - 100 * damage),
+		u8(220 - 150 * damage),
+		220,
+	})
 	rl.DrawRectangle(
 		i32(conduit_rec.x + 2),
 		i32(conduit_rec.y + 1),
 		i32(conduit_rec.width - 4),
 		i32(conduit_rec.height - 2),
-		rl.Color{130, 235, 255, 255},
+		rl.Color{
+			u8(130 + 100 * damage),
+			u8(235 - 170 * damage),
+			u8(255 - 190 * damage),
+			255,
+		},
 	)
 
 	center := rl.Vector2{r.x + r.width / 2, r.y + r.height / 2}
@@ -226,19 +197,52 @@ draw_wall :: proc(wall: ^Wall) {
 	rl.DrawRectangleLinesEx(r, 1, rl.Color{40, 100, 160, 180})
 
 	if wall.health < 100 {
-		damage_color := rl.Color{240, 90, 55, 220}
+		// Dark impact craters make each hit read as a physical break in the
+		// plating instead of a red status line.
+		impact_color := rl.Color{8, 12, 18, u8(120 + 100 * damage)}
+		impact_radius := 3.0 + 4.0 * damage
+		rl.DrawCircleV(
+			rl.Vector2{r.x + r.width * 0.28, r.y + r.height * 0.30},
+			impact_radius,
+			impact_color,
+		)
+		if damage > 0.35 {
+			rl.DrawCircleV(
+				rl.Vector2{r.x + r.width * 0.72, r.y + r.height * 0.68},
+				2.0 + 3.0 * damage,
+				impact_color,
+			)
+		}
+
+		damage_color := rl.Color{240, 90, 55, u8(150 + 105 * damage)}
 		rl.DrawLineEx(
 			rl.Vector2{r.x + 10, r.y + 8},
 			rl.Vector2{r.x + r.width / 2, r.y + r.height - 10},
-			2,
+			1.0 + 2.0 * damage,
 			damage_color,
 		)
 		rl.DrawLineEx(
 			rl.Vector2{r.x + r.width / 2, r.y + r.height - 10},
 			rl.Vector2{r.x + r.width - 8, r.y + r.height / 3},
-			2,
+			1.0 + 2.0 * damage,
 			damage_color,
 		)
+		if damage > 0.35 {
+			rl.DrawLineEx(
+				rl.Vector2{r.x + r.width * 0.28, r.y + r.height * 0.30},
+				rl.Vector2{r.x + r.width * 0.12, r.y + r.height * 0.62},
+				1.0 + damage,
+				damage_color,
+			)
+		}
+		if damage > 0.65 {
+			rl.DrawLineEx(
+				rl.Vector2{r.x + r.width * 0.72, r.y + r.height * 0.68},
+				rl.Vector2{r.x + r.width * 0.88, r.y + r.height * 0.86},
+				1.0 + damage,
+				damage_color,
+			)
+		}
 	}
 }
 
