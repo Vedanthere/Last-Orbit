@@ -77,6 +77,7 @@ update_player_bullets :: proc(game: ^Game, campaign: ^Campaign_State, dt: f32) {
 			if enemy.health <= 0 {
 				enemy.health = 0
 				enemy.alive = false
+				campaign.score += 10
 			}
 			bullet.active = false
 			break

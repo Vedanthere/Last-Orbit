@@ -1,5 +1,4 @@
 package main
-
 import "core:fmt"
 import "core:math"
 import "core:strings"
@@ -7,10 +6,10 @@ import "../data"
 import rl "vendor:raylib"
 
 // =========================================================================
-// LEVEL 1 DOOR LOGIC (Preserved for seamless Level 1 progression)
+// LEVEL 1 TRANSITION LINE (Preserved for seamless Level 1 progression)
 // =========================================================================
 
-LEVEL_DOOR :: rl.Rectangle{1120, 300, 40, 100}
+LEVEL_TRANSITION_X :: f32(1120)
 
 all_enemies_eliminated :: proc(game: ^Game) -> bool {
 	for enemy in game.enemies {
@@ -19,64 +18,46 @@ all_enemies_eliminated :: proc(game: ^Game) -> bool {
 	return true
 }
 
-draw_level_door :: proc(game: ^Game) {
-	door_color := rl.Color{190, 55, 55, 255}
+draw_level_transition_line :: proc(game: ^Game) {
+	line_color := rl.Color{245, 70, 80, 180}
 	if all_enemies_eliminated(game) {
-		door_color = rl.Color{55, 220, 145, 255}
+		line_color = rl.Color{55, 220, 145, 255}
 	}
 
-	tunnel := rl.Rectangle{
-		LEVEL_DOOR.x - 18,
-		LEVEL_DOOR.y - 18,
-		LEVEL_DOOR.width + 36,
-		LEVEL_DOOR.height + 36,
-	}
-	inner_tunnel := rl.Rectangle{
-		tunnel.x + 10,
-		tunnel.y + 10,
-		tunnel.width - 20,
-		tunnel.height - 20,
-	}
-	entrance := rl.Rectangle{
-		LEVEL_DOOR.x + 5,
-		LEVEL_DOOR.y + 5,
-		LEVEL_DOOR.width - 10,
-		LEVEL_DOOR.height - 10,
-	}
-
-	rl.DrawRectangleRec(tunnel, rl.Color{18, 25, 40, 255})
-	rl.DrawRectangleLinesEx(tunnel, 4, rl.Color{65, 90, 125, 255})
-	rl.DrawRectangleLinesEx(inner_tunnel, 3, door_color)
-	rl.DrawRectangleRec(entrance, rl.Color{4, 8, 18, 255})
-	rl.DrawRectangleLinesEx(entrance, 2, door_color)
-
-	for offset: f32 = 12; offset <= 42; offset += 12 {
-		glow := rl.Color{door_color.r, door_color.g, door_color.b, 150}
-		rl.DrawLineEx(
-			rl.Vector2{entrance.x + offset / 2, entrance.y + 4},
-			rl.Vector2{entrance.x + entrance.width - offset / 2, entrance.y + 4},
-			2,
-			glow,
-		)
-		rl.DrawLineEx(
-			rl.Vector2{entrance.x + offset / 2, entrance.y + entrance.height - 4},
-			rl.Vector2{entrance.x + entrance.width - offset / 2, entrance.y + entrance.height - 4},
-			2,
-			glow,
-		)
-	}
-
-	rl.DrawCircle(
-		i32(LEVEL_DOOR.x + LEVEL_DOOR.width / 2),
-		i32(LEVEL_DOOR.y + LEVEL_DOOR.height / 2),
-		6,
-		rl.Color{230, 240, 255, 255},
+	rl.DrawLineEx(
+		rl.Vector2{LEVEL_TRANSITION_X - 5, 0},
+		rl.Vector2{LEVEL_TRANSITION_X - 5, f32(SCREEN_H)},
+		2,
+		rl.Color{line_color.r, line_color.g, line_color.b, 55},
+	)
+	rl.DrawLineEx(
+		rl.Vector2{LEVEL_TRANSITION_X, 0},
+		rl.Vector2{LEVEL_TRANSITION_X, f32(SCREEN_H)},
+		4,
+		line_color,
+	)
+	rl.DrawLineEx(
+		rl.Vector2{LEVEL_TRANSITION_X + 5, 0},
+		rl.Vector2{LEVEL_TRANSITION_X + 5, f32(SCREEN_H)},
+		2,
+		rl.Color{line_color.r, line_color.g, line_color.b, 55},
 	)
 }
 
-player_reached_level_door :: proc(game: ^Game) -> bool {
+draw_level1_transition_sign :: proc(game: ^Game) {
+	if !all_enemies_eliminated(game) do return
+
+	sign := rl.Rectangle{930, 95, 220, 52}
+	rl.DrawRectangleRec(sign, rl.Color{12, 35, 48, 240})
+	rl.DrawRectangleLinesEx(sign, 2, rl.Color{65, 240, 180, 255})
+	rl.DrawText("ALL CLEAR", 950, 104, 13, rl.Color{160, 220, 230, 255})
+	rl.DrawText("GO RIGHT  >>>", 950, 122, 16, rl.Color{65, 255, 180, 255})
+	rl.DrawCircleV(rl.Vector2{1125, 110}, 5, rl.Color{65, 255, 180, 255})
+}
+
+player_reached_level_transition :: proc(game: ^Game) -> bool {
 	return all_enemies_eliminated(game) &&
-		rl.CheckCollisionCircleRec(game.player.position, game.player.radius, LEVEL_DOOR)
+		game.player.position.x + game.player.radius >= LEVEL_TRANSITION_X
 }
 
 // =========================================================================
@@ -175,6 +156,70 @@ Level2_Supply_Drop :: struct {
 	collected:   bool,
 	sway_timer:  f32,
 	bounce_anim: f32,
+	reward:      Level2_Supply_Reward,
+}
+
+Level2_Supply_Reward :: enum {
+	Ammo,
+	Fuel,
+	Health,
+}
+
+create_level2_supply_drops :: proc(platforms: []Level2_Platform) -> [2]Level2_Supply_Drop {
+	drops: [2]Level2_Supply_Drop
+	candidates: [16]i32
+	candidate_count: i32 = 0
+
+	for platform, index in platforms {
+		if platform.is_pillar do continue
+		candidates[candidate_count] = i32(index)
+		candidate_count += 1
+	}
+
+	selected_platforms := [2]i32{-1, -1}
+	for drop_index: i32 = 0; drop_index < 2; drop_index += 1 {
+		selected_index: i32 = -1
+		for attempt: i32 = 0; attempt < 20; attempt += 1 {
+			candidate_index := rl.GetRandomValue(0, candidate_count - 1)
+			platform_index := candidates[candidate_index]
+			if platform_index != selected_platforms[0] &&
+				platform_index != selected_platforms[1] {
+				selected_index = platform_index
+				break
+			}
+		}
+
+		if selected_index < 0 do selected_index = candidates[drop_index % candidate_count]
+		selected_platforms[drop_index] = selected_index
+
+		platform := platforms[selected_index]
+		margin := f32(20)
+		x := platform.rect.x + margin
+		if platform.rect.width > margin * 2 {
+			x = f32(rl.GetRandomValue(
+				i32(platform.rect.x + margin),
+				i32(platform.rect.x + platform.rect.width - margin),
+			))
+		}
+		target_y := platform.rect.y - 32.0
+
+		reward := Level2_Supply_Reward.Ammo
+		switch rl.GetRandomValue(0, 2) {
+		case 1:
+			reward = Level2_Supply_Reward.Fuel
+		case 2:
+			reward = Level2_Supply_Reward.Health
+		}
+
+		drops[drop_index] = Level2_Supply_Drop{
+			position = rl.Vector2{x, target_y - f32(rl.GetRandomValue(120, 240))},
+			target_y = target_y,
+			collected = false,
+			reward = reward,
+		}
+	}
+
+	return drops
 }
 
 Level2_Floating_Text :: struct {
@@ -226,11 +271,8 @@ show_level_two_animation :: proc(
 	platforms := create_level2_platforms()
 	crates := create_level2_crates()
 
-	// 2 Supply drops (Sector 1 & Sector 2)
-	supply_drops := [2]Level2_Supply_Drop{
-		{position = rl.Vector2{645, 240}, target_y = 455, collected = false},
-		{position = rl.Vector2{1820, 220}, target_y = 415, collected = false},
-	}
+	// Generate two drops on distinct non-pillar platforms.
+	supply_drops := create_level2_supply_drops(platforms[:])
 
 	// 11 Walkable Alien Enemies (5 in Sector 1, 6 in Sector 2)
 	enemies := [12]Level2_Enemy{
@@ -384,17 +426,29 @@ show_level_two_animation :: proc(
 
 			// Gravity
 			player_vel.y += 980.0 * dt
+			player_half_width :: f32(18.0)
+			player_half_height :: f32(28.0)
+			minimum_landing_width :: f32(8.0)
+			was_grounded := player_is_grounded
 			old_bottom := player_pos.y + 28.0
 			player_pos.y += player_vel.y * dt
 
 			// Platform landing collision detection
 			player_is_grounded = false
-			player_feet_x := player_pos.x
-			new_bottom := player_pos.y + 28.0
+			player_left := player_pos.x - player_half_width
+			player_right := player_pos.x + player_half_width
+			new_bottom := player_pos.y + player_half_height
 
 			best_landing_y := f32(9999.0)
 			for p in platforms {
-				if player_feet_x + 14.0 >= p.rect.x && player_feet_x - 14.0 <= p.rect.x + p.rect.width {
+				support_left := math.max(player_left, p.rect.x)
+				support_right := math.min(player_right, p.rect.x + p.rect.width)
+				support_width := math.max(0.0, support_right - support_left)
+				standing_on_platform := player_left >= p.rect.x &&
+					player_right <= p.rect.x + p.rect.width
+				falling_onto_platform := !was_grounded && support_width >= minimum_landing_width
+
+				if standing_on_platform || falling_onto_platform {
 					if old_bottom <= p.rect.y + 22.0 && new_bottom >= p.rect.y - 2.0 && player_vel.y >= 0 {
 						if p.rect.y < best_landing_y {
 							best_landing_y = p.rect.y
@@ -404,7 +458,7 @@ show_level_two_animation :: proc(
 			}
 
 			if best_landing_y < 9000.0 {
-				player_pos.y = best_landing_y - 28.0
+				player_pos.y = best_landing_y - player_half_height
 				player_vel.y = 0
 				player_is_grounded = true
 			}
@@ -468,13 +522,20 @@ show_level_two_animation :: proc(
 					player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
 					if rl.CheckCollisionRecs(crate_rect, player_rect) {
 						drop.collected = true
-						campaign.ammo += 100
-						campaign.fuel = math.min(campaign.fuel + 100.0, 100.0)
-						campaign.health = math.min(campaign.health + 40, 100)
-						player_score += 200
+						reward_text := "+100 AMMO"
+						switch drop.reward {
+						case .Ammo:
+							campaign.ammo += 100
+						case .Fuel:
+							campaign.fuel = math.min(campaign.fuel + 100.0, 100.0)
+							reward_text = "+100 FUEL"
+						case .Health:
+							campaign.health = math.min(campaign.health + 100, 100)
+							reward_text = "+100 HEALTH"
+						}
 
 						floating_text = Level2_Floating_Text{
-							text      = "+100 FUEL! +100 AMMO!",
+							text      = reward_text,
 							position  = drop.position + rl.Vector2{-75, -20},
 							color     = rl.Color{60, 240, 255, 255},
 							life_time = 1.8,
@@ -550,7 +611,7 @@ show_level_two_animation :: proc(
 		// -------------------------------------------------------------
 		// ENEMIES UPDATE (12 Walkable Aliens)
 		// -------------------------------------------------------------
-		if campaign.health > 0 && !intro_active {
+		if !intro_active {
 			for &e in enemies {
 			if !e.alive do continue
 
@@ -632,7 +693,7 @@ show_level_two_animation :: proc(
 		// -------------------------------------------------------------
 		// BULLETS UPDATE & COLLISIONS
 		// -------------------------------------------------------------
-		if campaign.health > 0 && !intro_active {
+		if !intro_active {
 			for &b in bullets {
 			if !b.active do continue
 			b.position += b.velocity * dt
@@ -760,6 +821,7 @@ show_level_two_animation :: proc(
 
 		// 9. Sector 2 Energy Barrier at x = 1240 (Locked until disc lights ON)
 		draw_level2_energy_barrier(1240, total_time, disc_activated)
+		draw_level2_direction_sign(1160, 285, disc_activated)
 
 		// 10. Final Extraction Outpost Beacon (Far right at x = 2450)
 		draw_level2_extraction_beacon(2450, 420, total_time)
@@ -841,10 +903,6 @@ show_level_two_animation :: proc(
 			rl.DrawText(c_str, i32(floating_text.position.x), i32(floating_text.position.y), 18, floating_text.color)
 		}
 
-		// Sector Annotations in World
-		rl.DrawText("SECTOR 1", 690, 220, 14, rl.Color{160, 185, 215, 200})
-		rl.DrawText("SECTOR 2", 1430, 240, 14, rl.Color{160, 185, 215, 200})
-
 		rl.EndMode2D()
 
 		// =============================================================
@@ -891,12 +949,12 @@ show_level_two_animation :: proc(
 			rl.DrawText("DISC: ON", 715, 24, 14, rl.Color{65, 240, 180, 255})
 		}
 
-		// Objective
-		if !disc_activated {
-			rl.DrawText("OBJECTIVE: Reach disc checkpoint", 830, 24, 14, rl.Color{230, 200, 90, 255})
-		} else {
-			rl.DrawText("OBJECTIVE: Proceed right to extraction", 830, 24, 14, rl.Color{100, 220, 255, 255})
-		}
+		// // Objective
+		// if !disc_activated {
+		// 	rl.DrawText("OBJECTIVE: Reach disc checkpoint", 830, 24, 14, rl.Color{230, 200, 90, 255})
+		// } else {
+		// 	rl.DrawText("OBJECTIVE: Proceed right to extraction", 830, 24, 14, rl.Color{100, 220, 255, 255})
+		// }
 
 		// Game Over Screen
 		if campaign.health <= 0 {

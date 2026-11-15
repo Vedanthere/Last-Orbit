@@ -417,6 +417,36 @@ draw_level2_supply_drop :: proc(drop: ^Level2_Supply_Drop, time_val: f32, label_
 	rl.DrawText("SUPPLY DROP", i32(pos.x - 42), i32(pos.y - 48), 14, rl.Color{120, 200, 255, 220})
 }
 
+draw_level2_direction_sign :: proc(x, y: f32, checkpoint_clear: bool) {
+	sign := rl.Rectangle{x - 92, y - 28, 184, 48}
+	status_color := rl.Color{245, 70, 80, 255}
+	status_text := "CHECKPOINT LOCKED"
+	if checkpoint_clear {
+		status_color = rl.Color{65, 240, 180, 255}
+		status_text = "CHECKPOINT CLEAR"
+	}
+
+	rl.DrawRectangleRec(sign, rl.Color{12, 35, 48, 240})
+	rl.DrawRectangleLinesEx(sign, 2, status_color)
+	status_cstr := strings.clone_to_cstring(status_text, context.temp_allocator)
+	rl.DrawText(status_cstr, i32(x - 78), i32(y - 20), 12, status_color)
+	if checkpoint_clear {
+		rl.DrawText("GO RIGHT  >>>", i32(x - 62), i32(y - 2), 14, status_color)
+	}
+
+	rl.DrawCircleV(
+		rl.Vector2{x + 76, y - 14},
+		5,
+		status_color,
+	)
+	rl.DrawLineEx(
+		rl.Vector2{x - 28, y + 34},
+		rl.Vector2{x - 28, y + 20},
+		3,
+		status_color,
+	)
+}
+
 // Decorative crates on platforms
 draw_level2_crates :: proc(crates: []Level2_Decoration_Crate) {
 	for c in crates {

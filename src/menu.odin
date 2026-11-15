@@ -5,6 +5,7 @@ import rl "vendor:raylib"
 Menu_State :: enum {
 	Title,
 	Playing,
+	Level2_Test,
 }
 
 draw_menu :: proc() -> Menu_State {
@@ -21,9 +22,16 @@ draw_menu :: proc() -> Menu_State {
 			f32(button_height),
 		}
 
-		quit_button := rl.Rectangle{
+		level2_button := rl.Rectangle{
 			f32(button_x),
 			420,
+			f32(button_width),
+			f32(button_height),
+		}
+
+		quit_button := rl.Rectangle{
+			f32(button_x),
+			490,
 			f32(button_width),
 			f32(button_height),
 		}
@@ -33,6 +41,11 @@ draw_menu :: proc() -> Menu_State {
 			play_button,
 		)
 
+		level2_hovered := rl.CheckCollisionPointRec(
+			mouse,
+			level2_button,
+		)
+
 		quit_hovered := rl.CheckCollisionPointRec(
 			mouse,
 			quit_button,
@@ -40,6 +53,10 @@ draw_menu :: proc() -> Menu_State {
 
 		if (play_hovered && rl.IsMouseButtonPressed(.LEFT)) || rl.IsKeyPressed(.ONE) {
 			return Menu_State.Playing
+		}
+
+		if (level2_hovered && rl.IsMouseButtonPressed(.LEFT)) || rl.IsKeyPressed(.TWO) {
+			return Menu_State.Level2_Test
 		}
 
 		if quit_hovered && rl.IsMouseButtonPressed(.LEFT) {
@@ -183,13 +200,13 @@ draw_menu :: proc() -> Menu_State {
 			rl.RAYWHITE,
 		)
 
-		if quit_hovered {
+		if level2_hovered {
 			rl.DrawRectangle(
 				button_x,
 				410,
 				button_width,
 				button_height,
-				rl.Color{70, 75, 88, 255},
+				rl.Color{55, 125, 115, 255},
 			)
 		} else {
 			rl.DrawRectangle(
@@ -197,21 +214,49 @@ draw_menu :: proc() -> Menu_State {
 				410,
 				button_width,
 				button_height,
-				rl.Color{40, 44, 52, 255},
+				rl.Color{30, 80, 75, 255},
 			)
 		}
-		rl.DrawRectangleLines(button_x, 410, button_width, button_height, rl.Color{75, 80, 95, 255})
+		rl.DrawRectangleLines(button_x, 410, button_width, button_height, rl.Color{70, 160, 145, 255})
 
-		quit_text :: "QUIT"
+		level2_text :: "LEVEL 2 TEST"
 		rl.DrawText(
-			quit_text,
-			button_x + (button_width - rl.MeasureText(quit_text, btn_text_size)) / 2,
+			level2_text,
+			button_x + (button_width - rl.MeasureText(level2_text, btn_text_size)) / 2,
 			426,
 			btn_text_size,
 			rl.RAYWHITE,
 		)
 
-		rl.DrawText("WASD: Move    SPACE: Shoot", 430, 530, 16, rl.Color{180, 200, 225, 255})
+		if quit_hovered {
+			rl.DrawRectangle(
+				button_x,
+				480,
+				button_width,
+				button_height,
+				rl.Color{70, 75, 88, 255},
+			)
+		} else {
+			rl.DrawRectangle(
+				button_x,
+				480,
+				button_width,
+				button_height,
+				rl.Color{40, 44, 52, 255},
+			)
+		}
+		rl.DrawRectangleLines(button_x, 480, button_width, button_height, rl.Color{75, 80, 95, 255})
+
+		quit_text :: "QUIT"
+		rl.DrawText(
+			quit_text,
+			button_x + (button_width - rl.MeasureText(quit_text, btn_text_size)) / 2,
+		496,
+			btn_text_size,
+			rl.RAYWHITE,
+		)
+
+		rl.DrawText("WASD: Move    SPACE: Shoot", 430, 590, 16, rl.Color{180, 200, 225, 255})
 
 		rl.EndDrawing()
 	}

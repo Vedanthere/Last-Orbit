@@ -25,6 +25,7 @@ Campaign_State :: struct {
 	ammo:      i32,
 	fuel:      f32,
 	lives:     i32,
+	score:     i32,
 	life_lost: bool,
 }
 
@@ -288,6 +289,18 @@ main :: proc() {
 	defer rl.UnloadTexture(enemy_texture)
 	defer rl.UnloadTexture(enemy_begin_texture)
 
+	if menu_state == Menu_State.Level2_Test {
+		show_level_two_animation(
+			&campaign,
+			player_texture,
+			level_two_player_texture,
+			player_shooting_texture,
+			level_environment_texture,
+			walkable_alien_texture,
+		)
+		return
+	}
+
 	// Create Game & Generate Level 1 Walls
 	walls, player_spawn := generate_level_one_walls()
 
@@ -339,7 +352,7 @@ main :: proc() {
 			campaign.life_lost = true
 		}
 
-		if player_reached_level_door(&game) {
+		if player_reached_level_transition(&game) {
 			show_level_two_animation(
 				&campaign,
 				player_texture,
@@ -381,7 +394,8 @@ main :: proc() {
 		draw_enemies(&game)
 		draw_player_bullets(&game)
 		draw_enemy_bullets(&game)
-		draw_level_door(&game)
+		draw_level_transition_line(&game)
+		draw_level1_transition_sign(&game)
 
 		draw_smoke(&game.smoke)
 		draw_player(&game.player)
