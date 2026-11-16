@@ -165,6 +165,25 @@ Level2_Supply_Reward :: enum {
 	Health,
 }
 
+Level2_Shop_Item :: enum {
+	Shop_Ammo,
+	Shop_Fuel,
+	Shop_Health,
+	Shop_Laser,
+}
+
+fire_level2_shop_laser :: proc(enemies: ^[12]Level2_Enemy, line_y: f32) -> i32 {
+	kills: i32 = 0
+	for &enemy in enemies {
+		if !enemy.alive do continue
+		if math.abs(enemy.position.y - line_y) > 30.0 do continue
+		enemy.alive = false
+		enemy.health = 0
+		kills += 1
+	}
+	return kills
+}
+
 create_level2_supply_drops :: proc(platforms: []Level2_Platform) -> [2]Level2_Supply_Drop {
 	drops: [2]Level2_Supply_Drop
 	candidates: [16]i32
@@ -312,6 +331,9 @@ show_level_two_animation :: proc(
 	// Final Mission State
 	mission_complete := false
 	mission_complete_timer: f32 = 0.0
+	shop_open := false
+	shop_message := ""
+	laser_flash_timer: f32 = 0.0
 
 	// Bullets & Particles & Floating Text
 	bullets: [64]Level2_Bullet
@@ -356,7 +378,11 @@ show_level_two_animation :: proc(
 		}
 
 		if rl.IsKeyPressed(.ESCAPE) {
-			return
+			if shop_open {
+				shop_open = false
+			} else {
+				return
+			}
 		}
 
 		if campaign.health <= 0 && !campaign.life_lost {
@@ -364,10 +390,64 @@ show_level_two_animation :: proc(
 			campaign.life_lost = true
 		}
 
+		near_extraction_shop := player_pos.x >= 2320.0
+		if near_extraction_shop && rl.IsKeyPressed(.E) && !shop_open && !mission_complete && campaign.health > 0 {
+			shop_open = true
+			player_vel = rl.Vector2{}
+		}
+		if player_pos.x >= 2420.0 && !shop_open && !mission_complete && campaign.health > 0 {
+			shop_open = true
+			player_vel = rl.Vector2{}
+		}
+
+		if shop_open {
+			mouse := rl.GetMousePosition()
+			buttons := [?]rl.Rectangle{
+				{215, 285, 170, 105},
+				{405, 285, 170, 105},
+				{595, 285, 170, 105},
+				{785, 285, 170, 105},
+			}
+			costs := [?]i32{50, 50, 50, 100}
+			if rl.IsMouseButtonPressed(.LEFT) {
+				if rl.CheckCollisionPointRec(mouse, rl.Rectangle{475, 480, 250, 38}) {
+					shop_open = false
+				}
+				for index := 0; index < len(buttons); index += 1 {
+					button := buttons[index]
+					if !rl.CheckCollisionPointRec(mouse, button) do continue
+					cost := costs[index]
+					if player_score < cost {
+						shop_message = "NOT ENOUGH SCORE"
+						continue
+					}
+
+					player_score -= cost
+					switch Level2_Shop_Item(index) {
+					case .Shop_Ammo:
+						campaign.ammo += 100
+						shop_message = "+100 AMMO"
+					case .Shop_Fuel:
+						campaign.fuel = math.min(campaign.fuel + 100.0, 100.0)
+						shop_message = "+100 FUEL"
+					case .Shop_Health:
+						campaign.health = math.min(campaign.health + 100, 100)
+						shop_message = "+100 HEALTH"
+					case .Shop_Laser:
+						kills := fire_level2_shop_laser(&enemies, player_pos.y)
+						player_score += kills * 10
+						laser_flash_timer = 0.25
+						shop_message = "LASER FIRED"
+					}
+					break
+				}
+			}
+		}
+
 		// -------------------------------------------------------------
 		// PLAYER UPDATE
 		// -------------------------------------------------------------
-		if campaign.health > 0 && !intro_active {
+		if campaign.health > 0 && !intro_active && !shop_open && !mission_complete {
 			previous_player_x := player_pos.x
 			move_dir: f32 = 0.0
 			if rl.IsKeyDown(.A) || rl.IsKeyDown(.LEFT) {
@@ -375,6 +455,13 @@ show_level_two_animation :: proc(
 			}
 			if rl.IsKeyDown(.D) || rl.IsKeyDown(.RIGHT) {
 				move_dir += 1.0
+			}
+
+			if rl.IsKeyPressed(.A) || rl.IsKeyPressed(.LEFT) {
+				player_facing_left = true
+			}
+			if rl.IsKeyPressed(.D) || rl.IsKeyPressed(.RIGHT) {
+				player_facing_left = false
 			}
 
 			if move_dir != 0.0 && campaign.fuel > 0 {
@@ -557,8 +644,6 @@ show_level_two_animation :: proc(
 					disc_activated = true
 					checkpoint_spawn = rl.Vector2{1115, 402}
 					disc_turn_on_timer = 0.0
-					player_score += 500
-
 					// Energy burst when disc lights power on!
 					spawn_level2_particles(&particles, rl.Vector2{1115, 372}, 45, rl.Color{55, 255, 215, 255}, 240)
 
@@ -573,10 +658,9 @@ show_level_two_animation :: proc(
 			}
 
 			// Final Extraction Checkpoint at far right (x >= 2420)
-			if player_pos.x >= 2420.0 && level2_all_enemies_eliminated(enemies) && !mission_complete {
+			if player_pos.x >= 2420.0 && !shop_open && level2_all_enemies_eliminated(enemies) && !mission_complete {
 				mission_complete = true
 				mission_complete_timer = 0.0
-				player_score += 1000
 				spawn_level2_particles(&particles, rl.Vector2{2450, 420}, 50, rl.Color{80, 255, 160, 255}, 260)
 			}
 		}
@@ -611,7 +695,7 @@ show_level_two_animation :: proc(
 		// -------------------------------------------------------------
 		// ENEMIES UPDATE (12 Walkable Aliens)
 		// -------------------------------------------------------------
-		if !intro_active {
+		if !intro_active && !shop_open && !mission_complete {
 			for &e in enemies {
 			if !e.alive do continue
 
@@ -693,7 +777,7 @@ show_level_two_animation :: proc(
 		// -------------------------------------------------------------
 		// BULLETS UPDATE & COLLISIONS
 		// -------------------------------------------------------------
-		if !intro_active {
+		if !intro_active && !shop_open && !mission_complete {
 			for &b in bullets {
 			if !b.active do continue
 			b.position += b.velocity * dt
@@ -737,7 +821,7 @@ show_level_two_animation :: proc(
 
 						if e.health <= 0 {
 							e.alive = false
-							player_score += 100
+							player_score += 10
 							spawn_level2_particles(&particles, e.position, 22, rl.Color{255, 60, 140, 255}, 180)
 						}
 						break
@@ -761,6 +845,7 @@ show_level_two_animation :: proc(
 		}
 
 		// Particles Update
+		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
 		for &p in particles {
 			if !p.active do continue
 			p.position += p.velocity * dt
@@ -825,6 +910,13 @@ show_level_two_animation :: proc(
 
 		// 10. Final Extraction Outpost Beacon (Far right at x = 2450)
 		draw_level2_extraction_beacon(2450, 420, total_time)
+		rl.DrawRectangle(2325, 285, 155, 125, rl.Color{25, 45, 65, 255})
+		rl.DrawRectangleLines(2325, 285, 155, 125, rl.Color{80, 240, 190, 255})
+		rl.DrawRectangle(2340, 305, 125, 45, rl.Color{45, 105, 105, 255})
+		rl.DrawText("SHOP", 2370, 317, 24, rl.Color{180, 255, 225, 255})
+		if player_pos.x >= 2280 && !shop_open && !mission_complete {
+			rl.DrawText("[E] OPEN SHOP", 2300, 440, 14, rl.Color{255, 230, 120, 255})
+		}
 
 		// 11. Supply Drops (Sector 1 & Sector 2)
 		draw_level2_supply_drop(&supply_drops[0], total_time, 2)
@@ -871,6 +963,20 @@ show_level_two_animation :: proc(
 			alpha := u8(255.0 * (1.0 - p.life_time / p.max_life))
 			p_color := rl.Color{p.color.r, p.color.g, p.color.b, alpha}
 			rl.DrawCircle(i32(p.position.x), i32(p.position.y), p.size, p_color)
+		}
+		if laser_flash_timer > 0 {
+			rl.DrawLineEx(
+				rl.Vector2{player_pos.x - 1200, player_pos.y},
+				rl.Vector2{player_pos.x + 1200, player_pos.y},
+				6,
+				rl.Color{255, 245, 180, 230},
+			)
+			rl.DrawLineEx(
+				rl.Vector2{player_pos.x - 1200, player_pos.y},
+				rl.Vector2{player_pos.x + 1200, player_pos.y},
+				2,
+				rl.WHITE,
+			)
 		}
 
 		// 15. Player Character (Switches to player-shooting.png when firing!)
@@ -957,6 +1063,48 @@ show_level_two_animation :: proc(
 		// }
 
 		// Game Over Screen
+		if shop_open {
+			mouse := rl.GetMousePosition()
+			rl.DrawRectangle(0, 0, SCREEN_W, SCREEN_H, rl.Color{5, 8, 18, 220})
+			rl.DrawRectangle(170, 105, 860, 430, rl.Color{18, 28, 48, 255})
+			rl.DrawRectangleLinesEx(rl.Rectangle{170, 105, 860, 430}, 3, rl.Color{70, 220, 190, 255})
+			rl.DrawText("EXTRACTION SHOP", 445, 140, 32, rl.Color{90, 255, 210, 255})
+			rl.DrawText("Spend enemy score before leaving Level 2", 405, 185, 18, rl.Color{190, 210, 230, 255})
+			score_text := strings.clone_to_cstring(fmt.tprintf("SCORE: %d", player_score), context.temp_allocator)
+			rl.DrawText(score_text, 520, 225, 22, rl.Color{255, 220, 100, 255})
+
+			shop_buttons := [?]rl.Rectangle{
+				{215, 285, 170, 105},
+				{405, 285, 170, 105},
+				{595, 285, 170, 105},
+				{785, 285, 170, 105},
+			}
+			shop_labels := [?]string{"AMMO", "FUEL", "HEALTH", "LASER"}
+			shop_costs := [?]i32{50, 50, 50, 100}
+			for index := 0; index < len(shop_buttons); index += 1 {
+				button := shop_buttons[index]
+				hovered := rl.CheckCollisionPointRec(mouse, button)
+				available := player_score >= shop_costs[index]
+				button_color := available ? rl.Color{35, 105, 105, 255} : rl.Color{55, 60, 75, 255}
+				if hovered && available do button_color = rl.Color{50, 160, 135, 255}
+				rl.DrawRectangleRec(button, button_color)
+				rl.DrawRectangleLinesEx(button, 2, available ? rl.Color{100, 255, 220, 255} : rl.Color{110, 120, 140, 255})
+				label := strings.clone_to_cstring(shop_labels[index], context.temp_allocator)
+				cost := strings.clone_to_cstring(fmt.tprintf("%d SCORE", shop_costs[index]), context.temp_allocator)
+				rl.DrawText(label, i32(button.x) + 52, i32(button.y) + 28, 20, rl.WHITE)
+				rl.DrawText(cost, i32(button.x) + 42, i32(button.y) + 62, 16, rl.Color{255, 220, 100, 255})
+			}
+
+			rl.DrawText("Laser instantly clears enemies in your horizontal line.", 350, 415, 16, rl.Color{210, 220, 235, 255})
+			if shop_message != "" {
+				message := strings.clone_to_cstring(shop_message, context.temp_allocator)
+				rl.DrawText(message, (SCREEN_W - rl.MeasureText(message, 18)) / 2, 450, 18, rl.Color{255, 230, 120, 255})
+			}
+			rl.DrawRectangle(475, 480, 250, 38, rl.Color{45, 70, 90, 255})
+			rl.DrawRectangleLines(475, 480, 250, 38, rl.Color{130, 170, 190, 255})
+			rl.DrawText("ESC: LEAVE SHOP", 510, 491, 16, rl.WHITE)
+		}
+
 		if campaign.health <= 0 {
 			rl.DrawRectangle(0, 0, SCREEN_W, SCREEN_H, rl.Color{10, 14, 24, 200})
 			if campaign.lives <= 0 {

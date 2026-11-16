@@ -9,4 +9,6 @@ Copilot| Debugged player movement, adding and working with vectors and direction
 |Copilot | Checkpoint is cleared, the player respawns there after dying. |
 |Copilot | Player and an enemy are on the same platform, the enemy stops moving horizontally and shoots at the player| 
 |Copilot | The player cannot walk through enemies, preventing them from overlapping.|
-
+|Copilot | Debugged for creating a procedural generation for the walls (random placement).|
+|Copilot | Created a procedural generation for the dropbox & rewards.|
+|Copilot | Added an in-game shop where players can spend their earned score on the exact power-ups they choose.|
