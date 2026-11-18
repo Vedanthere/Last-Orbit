@@ -12,3 +12,4 @@ Copilot| Debugged player movement, adding and working with vectors and direction
 |Copilot | Debugged for creating a procedural generation for the walls (random placement).|
 |Copilot | Created a procedural generation for the dropbox & rewards.|
 |Copilot | Added an in-game shop where players can spend their earned score on the exact power-ups they choose.|
+|Copilot | Integrated vehicle-enemies.png with the level 3.|

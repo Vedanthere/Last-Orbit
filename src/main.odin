@@ -27,6 +27,7 @@ Campaign_State :: struct {
 	lives:     i32,
 	score:     i32,
 	life_lost: bool,
+	lasers:    i32,
 }
 
 load_texture_asset :: proc(name: string) -> rl.Texture2D {
@@ -270,6 +271,7 @@ main :: proc() {
 		ammo = 100,
 		fuel = 100.0,
 		lives = 3,
+		lasers = 0,
 	}
 
 	// Load Assets
@@ -279,6 +281,7 @@ main :: proc() {
 	player_shooting_texture := load_texture_asset("player-shooting.png")
 	level_environment_texture := load_texture_asset("level-environment.png")
 	walkable_alien_texture := load_texture_asset("walkable-alien.png")
+	vehicle_enemies_texture := load_texture_asset("vehicle-enemies.png")
 	enemy_texture := load_texture_asset("alien.png")
 	enemy_begin_texture := load_texture_asset("alien-begin.png")
 	defer rl.UnloadTexture(player_texture)
@@ -286,6 +289,7 @@ main :: proc() {
 	defer rl.UnloadTexture(player_shooting_texture)
 	defer rl.UnloadTexture(level_environment_texture)
 	defer rl.UnloadTexture(walkable_alien_texture)
+	defer rl.UnloadTexture(vehicle_enemies_texture)
 	defer rl.UnloadTexture(enemy_texture)
 	defer rl.UnloadTexture(enemy_begin_texture)
 
@@ -297,6 +301,20 @@ main :: proc() {
 			player_shooting_texture,
 			level_environment_texture,
 			walkable_alien_texture,
+			vehicle_enemies_texture,
+		)
+		return
+	}
+
+	if menu_state == Menu_State.Level3_Test {
+		show_level_three_animation(
+			&campaign,
+			player_texture,
+			level_two_player_texture,
+			player_shooting_texture,
+			level_environment_texture,
+			walkable_alien_texture,
+			vehicle_enemies_texture,
 		)
 		return
 	}
@@ -360,6 +378,7 @@ main :: proc() {
 				player_shooting_texture,
 				level_environment_texture,
 				walkable_alien_texture,
+				vehicle_enemies_texture,
 			)
 			return
 		}

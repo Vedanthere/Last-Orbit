@@ -2,32 +2,38 @@ package main
 
 import "core:fmt"
 import "core:math"
+import "core:os"
+import "core:strconv"
 import "core:strings"
 import rl "vendor:raylib"
 
-// Environment layout for Level 2. Keeping this data here makes the level flow easier to follow.
-create_level2_platforms :: proc() -> [16]Level2_Platform {
-	return [16]Level2_Platform{
-		// --- SECTOR 1 ---
-		{rect = rl.Rectangle{0, 440, 220, 260}, is_pillar = false},
-		{rect = rl.Rectangle{220, 490, 130, 210}, is_pillar = false},
-		{rect = rl.Rectangle{350, 540, 220, 160}, is_pillar = false},
-		{rect = rl.Rectangle{570, 490, 150, 210}, is_pillar = false},
-		{rect = rl.Rectangle{720, 540, 230, 160}, is_pillar = false},
-		{rect = rl.Rectangle{950, 490, 110, 210}, is_pillar = false},
-		{rect = rl.Rectangle{1060, 430, 190, 270}, is_pillar = false},
-		{rect = rl.Rectangle{450, 370, 120, 28}, is_pillar = true, pillar_shaft = rl.Rectangle{490, 398, 40, 142}},
-		{rect = rl.Rectangle{710, 360, 120, 28}, is_pillar = true, pillar_shaft = rl.Rectangle{750, 388, 40, 152}},
-
-		// --- SECTOR 2 ---
-		{rect = rl.Rectangle{1250, 490, 170, 210}, is_pillar = false},
-		{rect = rl.Rectangle{1420, 540, 300, 160}, is_pillar = false},
-		{rect = rl.Rectangle{1540, 360, 120, 28}, is_pillar = true, pillar_shaft = rl.Rectangle{1580, 388, 40, 152}},
-		{rect = rl.Rectangle{1720, 450, 200, 250}, is_pillar = false},
-		{rect = rl.Rectangle{1920, 540, 240, 160}, is_pillar = false},
-		{rect = rl.Rectangle{2020, 370, 120, 28}, is_pillar = true, pillar_shaft = rl.Rectangle{2060, 398, 40, 142}},
-		{rect = rl.Rectangle{2160, 440, 390, 260}, is_pillar = false},
+// Locate a data file by trying paths relative to common working directories.
+locate_data_file :: proc(name: string) -> string {
+	candidates := [?]string{
+		fmt.tprintf("data/%s", name),
+		fmt.tprintf("../data/%s", name),
+		name,
 	}
+	for path in candidates {
+		if os.exists(path) {
+			return path
+		}
+	}
+	// Fall back to the first candidate; reading will fail and log a warning.
+	return fmt.tprintf("data/%s", name)
+}
+
+// Parse one whitespace-separated token as f32. Returns 0 on failure.
+parse_f32 :: proc(token: string) -> f32 {
+	v, ok := strconv.parse_f32(token)
+	if !ok do fmt.printf("[WARN] level data: could not parse '%s' as f32\n", token)
+	return v
+}
+
+// Environment layout for Level 2 loaded from data/level2.txt.
+create_level2_platforms :: proc() -> [16]Level2_Platform {
+	map_data := load_level2_map()
+	return map_data.platforms
 }
 
 create_level2_crates :: proc() -> [0]Level2_Decoration_Crate {
