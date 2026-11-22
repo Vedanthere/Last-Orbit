@@ -462,3 +462,370 @@ draw_level2_crates :: proc(crates: []Level2_Decoration_Crate) {
 		rl.DrawLineEx(rl.Vector2{c.rect.x + c.rect.width, c.rect.y}, rl.Vector2{c.rect.x, c.rect.y + c.rect.height}, 1, rl.Color{110, 130, 160, 160})
 	}
 }
+
+// =========================================================================
+// LEVEL 5: OPEN SPACE, SANCTUARY PLANET, RADAR CIRCLE, OBSTACLES & BOSS
+// =========================================================================
+
+draw_level5_space_background :: proc(cam_x, cam_y, total_time: f32) {
+	// Deep space background with subtle nebulae
+	nebulae := [?]struct {
+		pos:   rl.Vector2,
+		rad:   f32,
+		color: rl.Color,
+	}{
+		{rl.Vector2{600, 200}, 380, rl.Color{65, 20, 105, 45}},
+		{rl.Vector2{1800, 520}, 420, rl.Color{15, 65, 110, 40}},
+		{rl.Vector2{3200, 220}, 460, rl.Color{90, 25, 75, 40}},
+		{rl.Vector2{4600, 420}, 500, rl.Color{20, 85, 120, 50}},
+	}
+	for n in nebulae {
+		rl.DrawCircleGradient(n.pos, n.rad, n.color, rl.Color{0, 0, 0, 0})
+	}
+
+	// Cosmic Starfield (3 Parallax Layers)
+	// Layer 1: Distant faint stars
+	for i in 0 ..< 70 {
+		sx := f32((i * 179 + 31) % 6000)
+		sy := f32((i * 97 + 13) % 700)
+		parallax_x := sx - cam_x * 0.1
+		rl.DrawCircle(i32(parallax_x), i32(sy), 1.0, rl.Color{160, 180, 220, 130})
+	}
+	// Layer 2: Medium stars
+	for i in 0 ..< 50 {
+		sx := f32((i * 241 + 67) % 6000)
+		sy := f32((i * 131 + 47) % 700)
+		twinkle := u8(180 + ((i * 17 + int(total_time * 6)) % 75))
+		parallax_x := sx - cam_x * 0.25
+		rl.DrawCircle(i32(parallax_x), i32(sy), 1.8, rl.Color{210, 230, 255, twinkle})
+	}
+	// Layer 3: Foreground bright stars
+	for i in 0 ..< 30 {
+		sx := f32((i * 367 + 109) % 6000)
+		sy := f32((i * 173 + 89) % 700)
+		parallax_x := sx - cam_x * 0.45
+		rl.DrawCircle(i32(parallax_x), i32(sy), 2.5, rl.Color{255, 245, 210, 220})
+	}
+
+	// High-speed cosmic streaks (Subway Surfer space motion)
+	for i in 0 ..< 18 {
+		seed_y := f32((i * 41 + 23) % 680) + 10
+		drift := math.mod(f32(i * 350) - total_time * 500.0, 6000.0)
+		if drift < 0 do drift += 6000.0
+		rl.DrawLineEx(
+			rl.Vector2{drift, seed_y},
+			rl.Vector2{drift + 45, seed_y},
+			1.5,
+			rl.Color{100, 200, 255, 60},
+		)
+	}
+}
+
+draw_level5_planet :: proc(planet_pos: rl.Vector2, total_time: f32) {
+	radius: f32 = 190.0
+
+	// 1. Atmosphere Glow Rings
+	for i: f32 = 5; i >= 1; i -= 1 {
+		alpha := u8(10 + i * 8)
+		rl.DrawCircle(
+			i32(planet_pos.x),
+			i32(planet_pos.y),
+			radius + i * 16.0,
+			rl.Color{50, 160, 255, alpha},
+		)
+	}
+
+	// 2. Planet Body & Ocean Gradient
+	rl.DrawCircle(i32(planet_pos.x), i32(planet_pos.y), radius, rl.Color{20, 55, 110, 255})
+	rl.DrawCircleGradient(
+		rl.Vector2{planet_pos.x - radius * 0.3, planet_pos.y - radius * 0.3},
+		radius * 1.2,
+		rl.Color{40, 120, 220, 255},
+		rl.Color{10, 30, 70, 255},
+	)
+
+	// 3. Continents & Atmosphere Swirls
+	continents := [?]rl.Rectangle{
+		{planet_pos.x - 70, planet_pos.y - 80, 75, 55},
+		{planet_pos.x + 20, planet_pos.y - 40, 95, 70},
+		{planet_pos.x - 110, planet_pos.y + 10, 85, 60},
+		{planet_pos.x - 20, planet_pos.y + 60, 80, 50},
+	}
+	for c in continents {
+		rl.DrawCircle(i32(c.x), i32(c.y), c.width / 2.0, rl.Color{45, 140, 85, 210})
+	}
+
+	// 4. Rotating Orbital Docking Ring & Sanctuary Station
+	ring_radius: f32 = radius + 40.0
+	for i in 0 ..< 12 {
+		ang := f32(i) * (2.0 * math.PI / 12.0) + total_time * 0.4
+		px := planet_pos.x + math.cos(ang) * ring_radius
+		py := planet_pos.y + math.sin(ang) * (ring_radius * 0.45)
+		dock_color := (i % 2 == 0) ? rl.Color{60, 240, 190, 255} : rl.Color{255, 210, 80, 255}
+		rl.DrawCircle(i32(px), i32(py), 4.5, dock_color)
+	}
+
+	// 5. Docking Beacon Banner
+	dock_sign_w := i32(280)
+	dock_sign_h := i32(38)
+	rl.DrawRectangle(
+		i32(planet_pos.x - 140),
+		i32(planet_pos.y - radius - 55),
+		dock_sign_w,
+		dock_sign_h,
+		rl.Color{12, 28, 48, 230},
+	)
+	rl.DrawRectangleLinesEx(
+		rl.Rectangle{planet_pos.x - 140, planet_pos.y - radius - 55, 280, 38},
+		1.5,
+		rl.Color{70, 220, 190, 255},
+	)
+	rl.DrawText(
+		"SANCTUARY PLANET - DOCKING ORBIT",
+		i32(planet_pos.x - 130),
+		i32(planet_pos.y - radius - 44),
+		14,
+		rl.Color{100, 255, 220, 255},
+	)
+}
+
+// "following the player circle around":
+// Holographic sensor & protective radar circle centered on the player spaceship
+draw_level5_player_circle :: proc(player_pos: rl.Vector2, total_time, hit_flash: f32) {
+	radar_radius: f32 = 62.0
+
+	// 1. Rotating Reticle Ring
+	num_segments := 4
+	for i in 0 ..< num_segments {
+		start_ang := f32(i) * 90.0 + total_time * 90.0
+		sweep := f32(50.0)
+		for step in 0 ..< 6 {
+			a := (start_ang + f32(step) * (sweep / 5.0)) * (math.PI / 180.0)
+			px := player_pos.x + math.cos(a) * radar_radius
+			py := player_pos.y + math.sin(a) * radar_radius
+			rl.DrawCircle(i32(px), i32(py), 1.6, rl.Color{80, 220, 255, 180})
+		}
+	}
+
+	// 2. Pulsing Inner Radar Scanner
+	pulse_rad := 24.0 + f32(math.sin(f64(total_time * 4.0))) * 16.0
+	rl.DrawCircleLines(i32(player_pos.x), i32(player_pos.y), pulse_rad, rl.Color{50, 190, 240, 80})
+
+	// 3. Cardinal Compass Notches
+	ticks := [?]f32{0, math.PI / 2.0, math.PI, 3.0 * math.PI / 2.0}
+	for t in ticks {
+		t_ang := t + total_time * 0.5
+		p1 := player_pos + rl.Vector2{math.cos(t_ang) * (radar_radius - 6), math.sin(t_ang) * (radar_radius - 6)}
+		p2 := player_pos + rl.Vector2{math.cos(t_ang) * (radar_radius + 6), math.sin(t_ang) * (radar_radius + 6)}
+		rl.DrawLineEx(p1, p2, 1.5, rl.Color{120, 240, 255, 200})
+	}
+
+	// 4. Shield Impact Flash
+	if hit_flash > 0 {
+		rl.DrawCircleLines(i32(player_pos.x), i32(player_pos.y), radar_radius + 4, rl.Color{255, 100, 110, 240})
+		rl.DrawCircleLines(i32(player_pos.x), i32(player_pos.y), radar_radius + 8, rl.Color{255, 180, 80, 180})
+	} else {
+		rl.DrawCircleLines(i32(player_pos.x), i32(player_pos.y), radar_radius, rl.Color{60, 200, 255, 110})
+	}
+
+	// 5. Thruster Engine Flame Trail
+	flame_len := 22.0 + f32(math.sin(f64(total_time * 35.0))) * 8.0
+	left_flame := player_pos + rl.Vector2{-32, -9}
+	right_flame := player_pos + rl.Vector2{-32, 9}
+	rl.DrawLineEx(left_flame, left_flame - rl.Vector2{flame_len, 0}, 4.0, rl.Color{255, 140, 40, 230})
+	rl.DrawLineEx(left_flame, left_flame - rl.Vector2{flame_len * 0.6, 0}, 2.0, rl.WHITE)
+	rl.DrawLineEx(right_flame, right_flame - rl.Vector2{flame_len, 0}, 4.0, rl.Color{60, 200, 255, 230})
+	rl.DrawLineEx(right_flame, right_flame - rl.Vector2{flame_len * 0.6, 0}, 2.0, rl.WHITE)
+}
+
+// "arrow will point towards the planet (basically end) before defeating the final boss"
+draw_level5_direction_arrow :: proc(player_pos, planet_pos: rl.Vector2, total_time: f32) {
+	dx := planet_pos.x - player_pos.x
+	dy := planet_pos.y - player_pos.y
+	angle := math.atan2(dy, dx)
+
+	// In-world orbiting navigation arrow right around player perimeter
+	arrow_radius: f32 = 86.0
+	tip := player_pos + rl.Vector2{math.cos(angle) * (arrow_radius + 14.0), math.sin(angle) * (arrow_radius + 14.0)}
+	base_l := player_pos + rl.Vector2{math.cos(angle - 0.32) * arrow_radius, math.sin(angle - 0.32) * arrow_radius}
+	base_r := player_pos + rl.Vector2{math.cos(angle + 0.32) * arrow_radius, math.sin(angle + 0.32) * arrow_radius}
+
+	glow_color := rl.Color{255, 215, 80, 240}
+	rl.DrawTriangle(tip, base_r, base_l, glow_color)
+	rl.DrawTriangleLines(tip, base_r, base_l, rl.Color{255, 255, 200, 255})
+
+	// Secondary chevron trailing pulse
+	pulse := f32(math.sin(f64(total_time * 8.0))) * 6.0
+	chev_tip := player_pos + rl.Vector2{math.cos(angle) * (arrow_radius + 24.0 + pulse), math.sin(angle) * (arrow_radius + 24.0 + pulse)}
+	chev_l := player_pos + rl.Vector2{math.cos(angle - 0.22) * (arrow_radius + 16.0 + pulse), math.sin(angle - 0.22) * (arrow_radius + 16.0 + pulse)}
+	chev_r := player_pos + rl.Vector2{math.cos(angle + 0.22) * (arrow_radius + 16.0 + pulse), math.sin(angle + 0.22) * (arrow_radius + 16.0 + pulse)}
+	rl.DrawLineEx(chev_l, chev_tip, 2.5, rl.Color{80, 240, 255, 200})
+	rl.DrawLineEx(chev_r, chev_tip, 2.5, rl.Color{80, 240, 255, 200})
+}
+
+draw_level5_asteroid :: proc(pos: rl.Vector2, radius, rotation: f32) {
+	// Rocky crag silhouette
+	points: [8]rl.Vector2
+	for i in 0 ..< 8 {
+		a := f32(i) * (math.PI / 4.0) + rotation
+		r_mod := radius + f32((i * 13) % 9) - 4.0
+		points[i] = pos + rl.Vector2{math.cos(a) * r_mod, math.sin(a) * r_mod}
+	}
+	rl.DrawCircle(i32(pos.x), i32(pos.y), radius, rl.Color{75, 78, 88, 255})
+	for i in 0 ..< 8 {
+		next := (i + 1) % 8
+		rl.DrawTriangle(pos, points[next], points[i], rl.Color{95, 98, 110, 255})
+		rl.DrawLineEx(points[i], points[next], 2.0, rl.Color{135, 140, 155, 255})
+	}
+
+	// Craters
+	rl.DrawCircle(i32(pos.x - radius * 0.25), i32(pos.y - radius * 0.2), radius * 0.28, rl.Color{55, 58, 68, 240})
+	rl.DrawCircle(i32(pos.x + radius * 0.3), i32(pos.y + radius * 0.25), radius * 0.2, rl.Color{50, 52, 60, 240})
+}
+
+draw_level5_space_mine :: proc(pos: rl.Vector2, total_time: f32) {
+	// Central spiked metallic core
+	rad: f32 = 22.0
+	for i in 0 ..< 8 {
+		a := f32(i) * (math.PI / 4.0) + total_time * 1.5
+		tip := pos + rl.Vector2{math.cos(a) * (rad + 12), math.sin(a) * (rad + 12)}
+		rl.DrawLineEx(pos, tip, 3.0, rl.Color{160, 45, 60, 255})
+		rl.DrawCircle(i32(tip.x), i32(tip.y), 3.0, rl.Color{255, 90, 80, 255})
+	}
+	rl.DrawCircle(i32(pos.x), i32(pos.y), rad, rl.Color{45, 20, 30, 255})
+	rl.DrawCircleLines(i32(pos.x), i32(pos.y), rad, rl.Color{220, 50, 70, 255})
+
+	// Pulsing Core
+	pulse := u8(160 + math.sin(f64(total_time * 8.0)) * 90.0)
+	rl.DrawCircle(i32(pos.x), i32(pos.y), 8.0, rl.Color{255, pulse, 50, 255})
+}
+
+draw_level5_laser_gate :: proc(pos: rl.Vector2, height, total_time: f32) {
+	half_h := height / 2.0
+	pylon_top := rl.Rectangle{pos.x - 12, pos.y - half_h - 16, 24, 16}
+	pylon_bot := rl.Rectangle{pos.x - 12, pos.y + half_h, 24, 16}
+
+	rl.DrawRectangleRec(pylon_top, rl.Color{40, 50, 75, 255})
+	rl.DrawRectangleLinesEx(pylon_top, 1.5, rl.Color{80, 200, 255, 255})
+	rl.DrawRectangleRec(pylon_bot, rl.Color{40, 50, 75, 255})
+	rl.DrawRectangleLinesEx(pylon_bot, 1.5, rl.Color{80, 200, 255, 255})
+
+	// Crackling laser barrier
+	laser_w: f32 = 6.0 + f32(math.sin(f64(total_time * 14.0))) * 2.0
+	rl.DrawLineEx(
+		rl.Vector2{pos.x, pos.y - half_h},
+		rl.Vector2{pos.x, pos.y + half_h},
+		laser_w + 4,
+		rl.Color{255, 60, 80, 100},
+	)
+	rl.DrawLineEx(
+		rl.Vector2{pos.x, pos.y - half_h},
+		rl.Vector2{pos.x, pos.y + half_h},
+		laser_w,
+		rl.Color{255, 210, 100, 240},
+	)
+	rl.DrawLineEx(
+		rl.Vector2{pos.x, pos.y - half_h},
+		rl.Vector2{pos.x, pos.y + half_h},
+		2.0,
+		rl.WHITE,
+	)
+}
+
+draw_level5_final_boss :: proc(
+	boss_pos: rl.Vector2,
+	boss_tex: rl.Texture2D,
+	health, max_hp: i32,
+	hit_flash, total_time: f32,
+	is_charging: bool,
+) {
+	// Menacing Dark Energy Halo
+	halo_rad: f32 = 88.0 + f32(math.sin(f64(total_time * 4.0))) * 8.0
+	aura_color := is_charging ? rl.Color{255, 50, 60, 180} : rl.Color{160, 35, 220, 140}
+	rl.DrawCircleGradient(boss_pos, halo_rad + 20, aura_color, rl.Color{0, 0, 0, 0})
+	rl.DrawCircleLines(i32(boss_pos.x), i32(boss_pos.y), halo_rad, aura_color)
+
+	// Draw Boss Sprite (final-alien.png)
+	bob_y := f32(math.sin(f64(total_time * 3.0))) * 8.0
+	dest_pos := boss_pos + rl.Vector2{0, bob_y}
+	boss_size: f32 = 145.0
+	source := rl.Rectangle{0, 0, f32(boss_tex.width), f32(boss_tex.height)}
+	dest := rl.Rectangle{dest_pos.x, dest_pos.y, boss_size, boss_size}
+	tint := hit_flash > 0 ? rl.Color{255, 120, 120, 255} : rl.WHITE
+	if is_charging do tint = rl.Color{255, 180, 80, 255}
+
+	rl.DrawTexturePro(boss_tex, source, dest, rl.Vector2{boss_size / 2.0, boss_size / 2.0}, 0, tint)
+
+	// Floating mini-health indicator above boss
+	bar_w := i32(110)
+	bar_h := i32(8)
+	hp_pct := math.max(0.0, f32(health) / f32(max_hp))
+	bx := i32(boss_pos.x - 55)
+	by := i32(dest_pos.y - 85)
+	rl.DrawRectangle(bx, by, bar_w, bar_h, rl.Color{15, 20, 32, 220})
+	fill_w := i32(f32(bar_w) * hp_pct)
+	fill_col := is_charging ? rl.Color{255, 60, 60, 255} : rl.Color{190, 60, 240, 255}
+	if fill_w > 0 do rl.DrawRectangle(bx, by, fill_w, bar_h, fill_col)
+	rl.DrawRectangleLinesEx(rl.Rectangle{f32(bx), f32(by), f32(bar_w), f32(bar_h)}, 1.0, rl.Color{180, 120, 255, 200})
+}
+
+draw_level5_boss_hud :: proc(health, max_hp: i32) {
+	box_w := i32(560)
+	box_h := i32(48)
+	box_x := (SCREEN_W - box_w) / 2
+	box_y := i32(22)
+
+	rl.DrawRectangle(box_x, box_y, box_w, box_h, rl.Color{12, 16, 28, 230})
+	rl.DrawRectangleLinesEx(rl.Rectangle{f32(box_x), f32(box_y), f32(box_w), f32(box_h)}, 2, rl.Color{170, 60, 240, 255})
+
+	rl.DrawText("FINAL BOSS: THE SWARM EMPEROR", box_x + 18, box_y + 6, 15, rl.Color{255, 215, 90, 255})
+
+	pct := math.max(0.0, f32(health) / f32(max_hp))
+	bar_x := box_x + 18
+	bar_y := box_y + 26
+	bar_w := box_w - 36
+	bar_h := i32(14)
+	rl.DrawRectangle(bar_x, bar_y, bar_w, bar_h, rl.Color{25, 30, 45, 255})
+	fill_w := i32(f32(bar_w) * pct)
+	bar_col := pct > 0.5 ? rl.Color{170, 50, 240, 255} : (pct > 0.25 ? rl.Color{240, 130, 40, 255} : rl.Color{245, 50, 60, 255})
+	if fill_w > 0 do rl.DrawRectangle(bar_x, bar_y, fill_w, bar_h, bar_col)
+
+	hp_str := strings.clone_to_cstring(fmt.tprintf("%d / %d", health, max_hp), context.temp_allocator)
+	rl.DrawText(hp_str, box_x + box_w - 110, box_y + 6, 14, rl.Color{220, 230, 255, 220})
+}
+
+draw_level5_victory_screen :: proc(campaign: ^Campaign_State, total_time: f32) {
+	rl.DrawRectangle(0, 0, SCREEN_W, SCREEN_H, rl.Color{5, 10, 22, 230})
+
+	panel_w := i32(760)
+	panel_h := i32(420)
+	panel_x := (SCREEN_W - panel_w) / 2
+	panel_y := (SCREEN_H - panel_h) / 2
+
+	rl.DrawRectangle(panel_x, panel_y, panel_w, panel_h, rl.Color{15, 26, 46, 250})
+	rl.DrawRectangleLinesEx(rl.Rectangle{f32(panel_x), f32(panel_y), f32(panel_w), f32(panel_h)}, 3, rl.Color{70, 230, 190, 255})
+
+	win_title :: "MISSION ACCOMPLISHED!"
+	rl.DrawText(win_title, panel_x + (panel_w - rl.MeasureText(win_title, 36)) / 2, panel_y + 35, 36, rl.Color{90, 255, 210, 255})
+
+	sub :: "YOU ESCAPED THE LAST ORBIT & REACHED THE PLANET"
+	rl.DrawText(sub, panel_x + (panel_w - rl.MeasureText(sub, 18)) / 2, panel_y + 90, 18, rl.Color{200, 225, 245, 255})
+
+	lore :: "Alien Emperor has been vanquished."
+	rl.DrawText(lore, panel_x + (panel_w - rl.MeasureText(lore, 15)) / 2, panel_y + 130, 15, rl.Color{160, 200, 230, 220})
+
+	// Stats
+	score_str := strings.clone_to_cstring(fmt.tprintf("FINAL CAMPAIGN SCORE: %d", campaign.score), context.temp_allocator)
+	rl.DrawText(score_str, panel_x + (panel_w - rl.MeasureText(score_str, 24)) / 2, panel_y + 185, 24, rl.Color{255, 225, 90, 255})
+
+	lives_str := strings.clone_to_cstring(fmt.tprintf("LIVES REMAINING: %d / 3", campaign.lives), context.temp_allocator)
+	rl.DrawText(lives_str, panel_x + (panel_w - rl.MeasureText(lives_str, 20)) / 2, panel_y + 225, 20, rl.Color{100, 240, 255, 255})
+
+	boss_str :: "FINAL BOSS DEFEATED"
+	rl.DrawText(boss_str, panel_x + (panel_w - rl.MeasureText(boss_str, 18)) / 2, panel_y + 265, 18, rl.Color{180, 120, 255, 255})
+
+	// Return button prompt
+	pulse := u8(200 + math.sin(f64(total_time * 5.0)) * 55.0)
+	exit_prompt :: "[ENTER] or [ESC] RETURN TO MAIN MENU"
+	rl.DrawText(exit_prompt, panel_x + (panel_w - rl.MeasureText(exit_prompt, 20)) / 2, panel_y + 340, 20, rl.Color{255, 255, pulse, 255})
+}

@@ -13,3 +13,7 @@ Copilot| Debugged player movement, adding and working with vectors and direction
 |Copilot | Created a procedural generation for the dropbox & rewards.|
 |Copilot | Added an in-game shop where players can spend their earned score on the exact power-ups they choose.|
 |Copilot | Integrated vehicle-enemies.png with the level 3.|
+| Copilot       | Debugged  the checkpoint functionalities for level 3.                                                |
+| Copilot       | Implemented level 4, specifically the spaceship animaiton & the mechnics of the enemies. |
+| Copilot              | Added the enemies spawning and final boss shooting mechnics in the circular way.                                                                                          |
+| Copilot                      | Drew the planet shaped for game end                                                                                                                                                                           |

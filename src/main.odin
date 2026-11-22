@@ -284,6 +284,7 @@ main :: proc() {
 	vehicle_enemies_texture := load_texture_asset("vehicle-enemies.png")
 	enemy_texture := load_texture_asset("alien.png")
 	enemy_begin_texture := load_texture_asset("alien-begin.png")
+	final_alien_texture := load_texture_asset("final-alien.png")
 	defer rl.UnloadTexture(player_texture)
 	defer rl.UnloadTexture(level_two_player_texture)
 	defer rl.UnloadTexture(player_shooting_texture)
@@ -292,6 +293,7 @@ main :: proc() {
 	defer rl.UnloadTexture(vehicle_enemies_texture)
 	defer rl.UnloadTexture(enemy_texture)
 	defer rl.UnloadTexture(enemy_begin_texture)
+	defer rl.UnloadTexture(final_alien_texture)
 
 	if menu_state == Menu_State.Level2_Test {
 		show_level_two_animation(
@@ -315,6 +317,33 @@ main :: proc() {
 			level_environment_texture,
 			walkable_alien_texture,
 			vehicle_enemies_texture,
+		)
+		return
+	}
+
+	if menu_state == Menu_State.Level4_Test {
+		show_level_four_animation(
+			&campaign,
+			player_texture,
+			level_two_player_texture,
+			player_shooting_texture,
+			level_environment_texture,
+			walkable_alien_texture,
+			vehicle_enemies_texture,
+		)
+		return
+	}
+
+	if menu_state == Menu_State.Level5_Test {
+		show_level_five_animation(
+			&campaign,
+			player_texture,
+			level_two_player_texture,
+			player_shooting_texture,
+			level_environment_texture,
+			walkable_alien_texture,
+			vehicle_enemies_texture,
+			final_alien_texture,
 		)
 		return
 	}
@@ -419,27 +448,32 @@ main :: proc() {
 		draw_smoke(&game.smoke)
 		draw_player(&game.player)
 
-		health_str := strings.clone_to_cstring(
-			fmt.tprintf("HEALTH: %d", game.player.health),
-			context.temp_allocator,
-		)
-		rl.DrawText(
-			health_str,
-			25,
-			25,
-			16,
-			game.player.health > 30 ? rl.Color{80, 240, 160, 255} : rl.Color{255, 80, 80, 255},
-		)
-		ammo_str := strings.clone_to_cstring(
-			fmt.tprintf("AMMO: %d   LIVES: %d/3", campaign.ammo, campaign.lives),
-			context.temp_allocator,
-		)
-		rl.DrawText(ammo_str, 25, 45, 16, rl.Color{120, 200, 255, 255})
-		fuel_str := strings.clone_to_cstring(
-			fmt.tprintf("FUEL: %d%%", i32(campaign.fuel)),
-			context.temp_allocator,
-		)
-		rl.DrawText(fuel_str, 25, 65, 16, rl.Color{240, 180, 60, 255})
+		rl.DrawRectangle(20, 20, 160, 20, rl.Color{15, 22, 35, 220})
+		rl.DrawRectangleLines(20, 20, 160, 20, rl.Color{45, 65, 95, 255})
+		hp_ratio := math.max(0.0, f32(game.player.health) / 100.0)
+		rl.DrawRectangle(22, 22, i32(156.0 * hp_ratio), 16, rl.Color{210, 50, 60, 255})
+		health_str := strings.clone_to_cstring(fmt.tprintf("HEALTH: %d", game.player.health), context.temp_allocator)
+		rl.DrawText(health_str, 28, 24, 14, rl.WHITE)
+
+		rl.DrawRectangle(190, 20, 140, 20, rl.Color{15, 22, 35, 220})
+		rl.DrawRectangleLines(190, 20, 140, 20, rl.Color{45, 65, 95, 255})
+		fuel_ratio := math.max(0.0, campaign.fuel / 100.0)
+		rl.DrawRectangle(192, 22, i32(136.0 * fuel_ratio), 16, rl.Color{230, 150, 30, 255})
+		fuel_str := strings.clone_to_cstring(fmt.tprintf("FUEL: %d%%", i32(campaign.fuel)), context.temp_allocator)
+		rl.DrawText(fuel_str, 198, 24, 14, rl.WHITE)
+
+		rl.DrawRectangle(340, 20, 120, 20, rl.Color{15, 22, 35, 220})
+		rl.DrawRectangleLines(340, 20, 120, 20, rl.Color{45, 65, 95, 255})
+		ammo_str := strings.clone_to_cstring(fmt.tprintf("AMMO: %d", campaign.ammo), context.temp_allocator)
+		rl.DrawText(ammo_str, 348, 24, 14, rl.Color{120, 200, 255, 255})
+
+		lives_str := strings.clone_to_cstring(fmt.tprintf("LIVES: %d/3", campaign.lives), context.temp_allocator)
+		rl.DrawText(lives_str, 470, 24, 14, rl.Color{255, 210, 100, 255})
+
+		rl.DrawRectangle(570, 20, 180, 20, rl.Color{15, 22, 35, 220})
+		rl.DrawRectangleLines(570, 20, 180, 20, rl.Color{45, 65, 95, 255})
+		score_str := strings.clone_to_cstring(fmt.tprintf("SCORE: %d", campaign.score), context.temp_allocator)
+		rl.DrawText(score_str, 578, 24, 14, rl.Color{255, 220, 100, 255})
 		if campaign.health <= 0 {
 			message := strings.clone_to_cstring("Couldn't survive before the Last Orbit", context.temp_allocator)
 			rl.DrawRectangle(0, 0, SCREEN_W, SCREEN_H, rl.Color{10, 14, 24, 200})

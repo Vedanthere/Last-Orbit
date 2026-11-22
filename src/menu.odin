@@ -7,6 +7,8 @@ Menu_State :: enum {
 	Playing,
 	Level2_Test,
 	Level3_Test,
+	Level4_Test,
+	Level5_Test,
 }
 
 draw_menu :: proc() -> Menu_State {
@@ -14,32 +16,46 @@ draw_menu :: proc() -> Menu_State {
 
 		mouse := rl.GetMousePosition()
 		button_width := i32(280)
-		button_height := i32(45)
+		button_height := i32(40)
 		button_x := (SCREEN_W - button_width) / 2
 		play_button := rl.Rectangle{
 			f32(button_x),
-			320,
+			265,
 			f32(button_width),
 			f32(button_height),
 		}
 
 		level2_button := rl.Rectangle{
 			f32(button_x),
-			375,
+			315,
 			f32(button_width),
 			f32(button_height),
 		}
 
 		level3_button := rl.Rectangle{
 			f32(button_x),
-			430,
+			365,
+			f32(button_width),
+			f32(button_height),
+		}
+
+		level4_button := rl.Rectangle{
+			f32(button_x),
+			415,
+			f32(button_width),
+			f32(button_height),
+		}
+
+		level5_button := rl.Rectangle{
+			f32(button_x),
+			465,
 			f32(button_width),
 			f32(button_height),
 		}
 
 		quit_button := rl.Rectangle{
 			f32(button_x),
-			485,
+			518,
 			f32(button_width),
 			f32(button_height),
 		}
@@ -47,6 +63,8 @@ draw_menu :: proc() -> Menu_State {
 		play_hovered := rl.CheckCollisionPointRec(mouse, play_button)
 		level2_hovered := rl.CheckCollisionPointRec(mouse, level2_button)
 		level3_hovered := rl.CheckCollisionPointRec(mouse, level3_button)
+		level4_hovered := rl.CheckCollisionPointRec(mouse, level4_button)
+		level5_hovered := rl.CheckCollisionPointRec(mouse, level5_button)
 		quit_hovered := rl.CheckCollisionPointRec(mouse, quit_button)
 
 		if (play_hovered && rl.IsMouseButtonPressed(.LEFT)) || rl.IsKeyPressed(.ONE) {
@@ -59,6 +77,14 @@ draw_menu :: proc() -> Menu_State {
 
 		if (level3_hovered && rl.IsMouseButtonPressed(.LEFT)) || rl.IsKeyPressed(.THREE) {
 			return Menu_State.Level3_Test
+		}
+
+		if (level4_hovered && rl.IsMouseButtonPressed(.LEFT)) || rl.IsKeyPressed(.FOUR) {
+			return Menu_State.Level4_Test
+		}
+
+		if (level5_hovered && rl.IsMouseButtonPressed(.LEFT)) || rl.IsKeyPressed(.FIVE) {
+			return Menu_State.Level5_Test
 		}
 
 		if quit_hovered && rl.IsMouseButtonPressed(.LEFT) {
@@ -143,7 +169,33 @@ draw_menu :: proc() -> Menu_State {
 			rl.Color{255, 220, 120, 255},
 		)
 
-		// 4. QUIT BUTTON
+		// 4. LEVEL 4 TEST BUTTON
+		lvl4_color := level4_hovered ? rl.Color{135, 45, 95, 255} : rl.Color{80, 25, 60, 255}
+		rl.DrawRectangleRec(level4_button, lvl4_color)
+		rl.DrawRectangleLinesEx(level4_button, 1.5, rl.Color{230, 75, 160, 255})
+		level4_text :: "LEVEL 4 TEST [4]"
+		rl.DrawText(
+			level4_text,
+			button_x + (button_width - rl.MeasureText(level4_text, btn_text_size)) / 2,
+			i32(level4_button.y) + 12,
+			btn_text_size,
+			rl.Color{255, 180, 220, 255},
+		)
+
+		// 5. LEVEL 5 BOSS TEST BUTTON
+		lvl5_color := level5_hovered ? rl.Color{130, 45, 175, 255} : rl.Color{75, 25, 105, 255}
+		rl.DrawRectangleRec(level5_button, lvl5_color)
+		rl.DrawRectangleLinesEx(level5_button, 1.5, rl.Color{210, 80, 255, 255})
+		level5_text :: "LEVEL 5 BOSS [5]"
+		rl.DrawText(
+			level5_text,
+			button_x + (button_width - rl.MeasureText(level5_text, btn_text_size)) / 2,
+			i32(level5_button.y) + 12,
+			btn_text_size,
+			rl.Color{235, 180, 255, 255},
+		)
+
+		// 6. QUIT BUTTON
 		quit_color := quit_hovered ? rl.Color{70, 75, 88, 255} : rl.Color{40, 44, 52, 255}
 		rl.DrawRectangleRec(quit_button, quit_color)
 		rl.DrawRectangleLinesEx(quit_button, 1.5, rl.Color{75, 80, 95, 255})
@@ -156,7 +208,7 @@ draw_menu :: proc() -> Menu_State {
 			rl.RAYWHITE,
 		)
 
-		rl.DrawText("WASD: Move    SPACE: Shoot    L: Laser Cannon", 410, 580, 15, rl.Color{180, 200, 225, 255})
+		rl.DrawText("WASD: Move    SPACE: Shoot    L: Laser Cannon      E: Interact / Shop", 380, 580, 15, rl.Color{180, 200, 225, 255})
 
 		rl.EndDrawing()
 	}
