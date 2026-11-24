@@ -10,7 +10,7 @@ Player_Shooting_Data :: struct {
 }
 
 Player_Shooting :: Player_Shooting_Data{
-	Max_Bullets = 100,
+	Max_Bullets = 200,
 	Speed = 500,
 	Damage = 100,
 	Cooldown = 0.2,

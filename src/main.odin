@@ -29,6 +29,12 @@ Campaign_State :: struct {
 	life_lost: bool,
 	lasers:    i32,
 }
+is_muted: bool = false
+
+toggle_mute :: proc() {
+	is_muted = !is_muted
+	rl.SetMasterVolume(is_muted ? 0.0 : 1.0)
+}
 
 load_texture_asset :: proc(name: string) -> rl.Texture2D {
 	candidates := [?]string{
@@ -246,6 +252,34 @@ draw_player :: proc(player: ^Player) {
 }
 
 
+shot_sound: rl.Sound
+
+load_sound_asset :: proc(name: string) -> rl.Sound {
+	candidates := [?]string{
+		fmt.tprintf("assets/audio/%s", name),
+		fmt.tprintf("../assets/audio/%s", name),
+		fmt.tprintf("assets/%s", name),
+		fmt.tprintf("../assets/%s", name),
+		name,
+	}
+
+	for path in candidates {
+		cstr := strings.clone_to_cstring(path, context.temp_allocator)
+		if rl.FileExists(cstr) {
+			return rl.LoadSound(cstr)
+		}
+	}
+
+	fallback := strings.clone_to_cstring(fmt.tprintf("assets/audio/%s", name), context.temp_allocator)
+	return rl.LoadSound(fallback)
+}
+
+play_shot_sound :: proc() {
+	if rl.IsAudioDeviceReady() {
+		rl.PlaySound(shot_sound)
+	}
+}
+
 main :: proc() {
 
 	rl.InitWindow(
@@ -253,8 +287,13 @@ main :: proc() {
 		SCREEN_H,
 		"Last Orbit",
 	)
-
 	defer rl.CloseWindow()
+
+	rl.InitAudioDevice()
+	defer rl.CloseAudioDevice()
+
+	shot_sound = load_sound_asset("shot.wav")
+	defer rl.UnloadSound(shot_sound)
 
 	rl.SetTargetFPS(60)
 
@@ -268,7 +307,7 @@ main :: proc() {
 
 	campaign := Campaign_State{
 		health = data.Player.Health,
-		ammo = 100,
+		ammo = 200,
 		fuel = 100.0,
 		lives = 3,
 		lasers = 0,
@@ -294,59 +333,6 @@ main :: proc() {
 	defer rl.UnloadTexture(enemy_texture)
 	defer rl.UnloadTexture(enemy_begin_texture)
 	defer rl.UnloadTexture(final_alien_texture)
-
-	if menu_state == Menu_State.Level2_Test {
-		show_level_two_animation(
-			&campaign,
-			player_texture,
-			level_two_player_texture,
-			player_shooting_texture,
-			level_environment_texture,
-			walkable_alien_texture,
-			vehicle_enemies_texture,
-		)
-		return
-	}
-
-	if menu_state == Menu_State.Level3_Test {
-		show_level_three_animation(
-			&campaign,
-			player_texture,
-			level_two_player_texture,
-			player_shooting_texture,
-			level_environment_texture,
-			walkable_alien_texture,
-			vehicle_enemies_texture,
-		)
-		return
-	}
-
-	if menu_state == Menu_State.Level4_Test {
-		show_level_four_animation(
-			&campaign,
-			player_texture,
-			level_two_player_texture,
-			player_shooting_texture,
-			level_environment_texture,
-			walkable_alien_texture,
-			vehicle_enemies_texture,
-		)
-		return
-	}
-
-	if menu_state == Menu_State.Level5_Test {
-		show_level_five_animation(
-			&campaign,
-			player_texture,
-			level_two_player_texture,
-			player_shooting_texture,
-			level_environment_texture,
-			walkable_alien_texture,
-			vehicle_enemies_texture,
-			final_alien_texture,
-		)
-		return
-	}
 
 	// Create Game & Generate Level 1 Walls
 	walls, player_spawn := generate_level_one_walls()
@@ -374,17 +360,24 @@ main :: proc() {
 
 	// Main Game Loop
 
+	is_paused := false
+
 	for !rl.WindowShouldClose() {
 		dt := rl.GetFrameTime()
+
+		if rl.IsKeyPressed(.P) && campaign.health > 0 {
+			is_paused = !is_paused
+		}
 
 		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
 			game.player.position = player_spawn
 			game.player.health = data.Player.Health
 			campaign.health = game.player.health
 			campaign.life_lost = false
+			is_paused = false
 		}
 
-		if campaign.health > 0 {
+		if !is_paused && campaign.health > 0 {
 			game.player.health = campaign.health
 			update_player(&game, &campaign, dt)
 			update_player_bullets(&game, &campaign, dt)
@@ -393,23 +386,25 @@ main :: proc() {
 			update_enemy_bullets(&game, dt)
 		}
 
-		campaign.health = game.player.health
-		if game.player.health <= 0 && !campaign.life_lost {
-			campaign.lives -= 1
-			campaign.life_lost = true
-		}
+		if !is_paused {
+			campaign.health = game.player.health
+			if game.player.health <= 0 && !campaign.life_lost {
+				campaign.lives -= 1
+				campaign.life_lost = true
+			}
 
-		if player_reached_level_transition(&game) {
-			show_level_two_animation(
-				&campaign,
-				player_texture,
-				level_two_player_texture,
-				player_shooting_texture,
-				level_environment_texture,
-				walkable_alien_texture,
-				vehicle_enemies_texture,
-			)
-			return
+			if player_reached_level_transition(&game) {
+				show_level_two_animation(
+					&campaign,
+					player_texture,
+					level_two_player_texture,
+					player_shooting_texture,
+					level_environment_texture,
+					walkable_alien_texture,
+					vehicle_enemies_texture,
+				)
+				return
+			}
 		}
 
 		rl.BeginDrawing()
@@ -484,6 +479,10 @@ main :: proc() {
 				rl.DrawText("Press [R] to Respawn", (SCREEN_W - rl.MeasureText("Press [R] to Respawn", 18)) / 2, 325, 18, rl.RAYWHITE)
 			}
 			rl.DrawText("Press [ESC] to Exit", (SCREEN_W - rl.MeasureText("Press [ESC] to Exit", 16)) / 2, 350, 16, rl.RAYWHITE)
+		}
+
+		if is_paused {
+			draw_pause_screen(&is_paused)
 		}
 
 		rl.EndDrawing()

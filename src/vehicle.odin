@@ -68,6 +68,7 @@ update_vehicle_enemies :: proc(
 				v.fire_timer -= dt
 				if v.fire_timer <= 0.0 {
 					v.fire_timer = v.fire_interval
+					play_shot_sound()
 
 					bullet_dir := player_pos.x < v.position.x ? f32(-1.0) : f32(1.0)
 					bullet_spawn := v.position + rl.Vector2{0, 25}

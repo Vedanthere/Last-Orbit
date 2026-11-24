@@ -253,14 +253,28 @@ draw_level2_platforms :: proc(platforms: []Level2_Platform, env_texture: rl.Text
 }
 
 // Spaceship & Exit Ramp on the starting platform (Start Point 1)
-draw_level2_spaceship :: proc(spaceship_texture: rl.Texture2D, x, y: f32, landed: bool) {
+draw_level2_spaceship :: proc(spaceship_texture: rl.Texture2D, x, y: f32, landed: bool, time_val: f32) {
 	source := rl.Rectangle{0, 0, f32(spaceship_texture.width), f32(spaceship_texture.height)}
 	dest := rl.Rectangle{x, y, 110, 75}
 	rl.DrawTexturePro(spaceship_texture, source, dest, rl.Vector2{}, 0, rl.WHITE)
 
 	rl.DrawCircleGradient(rl.Vector2{x - 5, y + 38}, 16, rl.Color{0, 190, 255, 160}, rl.Color{0, 50, 180, 0})
 
-	if landed {
+	if !landed {
+		flame_len := 18.0 + f32(math.sin(f64(time_val * 28.0))) * 6.0
+		rl.DrawTriangle(
+			rl.Vector2{x + 28, y + 73},
+			rl.Vector2{x + 42, y + 73},
+			rl.Vector2{x + 35, y + 73 + flame_len},
+			rl.Color{255, 170, 40, 230},
+		)
+		rl.DrawTriangle(
+			rl.Vector2{x + 68, y + 73},
+			rl.Vector2{x + 82, y + 73},
+			rl.Vector2{x + 75, y + 73 + flame_len},
+			rl.Color{80, 220, 255, 230},
+		)
+	} else {
 		ramp_start := rl.Vector2{x + 95, y + 45}
 		ramp_end := rl.Vector2{x + 135, y + 75}
 		rl.DrawLineEx(ramp_start, ramp_end, 5, rl.Color{120, 140, 165, 255})
@@ -274,6 +288,8 @@ draw_level2_spaceship :: proc(spaceship_texture: rl.Texture2D, x, y: f32, landed
 		rl.DrawLineEx(rl.Vector2{x + 65, y + 50}, rl.Vector2{x + 65, y + 78}, 4, rl.Color{70, 85, 110, 255})
 	}
 
+	pulse := u8(160 + int(math.sin(f64(time_val * 4.0)) * 90.0))
+	rl.DrawCircle(i32(x + 25), i32(y + 18), 4, rl.Color{50, 240, 180, pulse})
 	rl.DrawText("SPACESHIP", i32(x + 10), i32(y - 20), 14, rl.Color{160, 185, 215, 200})
 }
 

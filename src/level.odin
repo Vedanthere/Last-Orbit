@@ -531,6 +531,16 @@ load_level2_map :: proc() -> Level2_Map_Data {
 			plat_count += 1
 		}
 	}
+	// Snap checkpoint disk base (y + 40) onto the ground platform beneath it
+	for i in 0 ..< plat_count {
+		p := result.platforms[i]
+		if !p.is_pillar &&
+			result.checkpoint_pos.x >= p.rect.x &&
+			result.checkpoint_pos.x <= p.rect.x + p.rect.width {
+			result.checkpoint_pos.y = p.rect.y - 62.0
+			break
+		}
+	}
 
 	// 3. Enemies ('E' = alive enemy, 'X' = defeated tutorial alien)
 	Enemy_Entry :: struct {
@@ -863,6 +873,9 @@ show_level_two_animation :: proc(
 	ship_landing_duration :: f32(2.4)
 	player_exit_duration :: f32(1.8)
 	intro_duration :: f32(4.2)
+	touchdown_done := false
+	player_jump_landed := false
+	is_paused := false
 
 	// Camera2D System for dynamic smooth tracking
 	camera := rl.Camera2D{
@@ -876,16 +889,19 @@ show_level_two_animation :: proc(
 	for !rl.WindowShouldClose() {
 		dt := rl.GetFrameTime()
 		if dt > 0.05 do dt = 0.05
-		total_time += dt
-		intro_time = math.min(intro_time + dt, intro_duration)
-		intro_active := intro_time < intro_duration
-		ship_landed := intro_time >= ship_landing_duration
+
+		if rl.IsKeyPressed(.P) && campaign.health > 0 {
+			is_paused = !is_paused
+		}
 
 		// Respawn only after death.
 		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
 			player_pos = checkpoint_spawn
 			player_vel = rl.Vector2{0, 0}
 			intro_time = intro_duration
+			touchdown_done = true
+			player_jump_landed = true
+			is_paused = false
 			mission_complete = false
 			mission_complete_timer = 0
 			campaign.health = 100
@@ -899,10 +915,37 @@ show_level_two_animation :: proc(
 			return
 		}
 
-		if campaign.health <= 0 && !campaign.life_lost {
-			campaign.lives -= 1
-			campaign.life_lost = true
-		}
+		intro_active := intro_time < intro_duration
+		ship_landed := intro_time >= ship_landing_duration
+
+		if !is_paused {
+			total_time += dt
+			intro_time = math.min(intro_time + dt, intro_duration)
+			intro_active = intro_time < intro_duration
+			ship_landed = intro_time >= ship_landing_duration
+
+			// Intro animation effects: spaceship descent exhaust and touchdown
+			if intro_active {
+				if !ship_landed {
+					ship_progress := intro_time / ship_landing_duration
+					ship_smooth := ship_progress * ship_progress * (3.0 - 2.0 * ship_progress)
+					cur_ship_x := -40.0 + (15.0 - (-40.0)) * ship_smooth
+					cur_ship_y := -100.0 + (365.0 - (-100.0)) * ship_smooth
+					if int(total_time * 60) % 2 == 0 {
+						spawn_level2_particles(&particles, rl.Vector2{cur_ship_x + 32, cur_ship_y + 76}, 2, rl.Color{255, 160, 40, 220}, 75)
+						spawn_level2_particles(&particles, rl.Vector2{cur_ship_x + 76, cur_ship_y + 76}, 2, rl.Color{80, 220, 255, 220}, 75)
+					}
+				} else if !touchdown_done {
+					touchdown_done = true
+					spawn_level2_particles(&particles, rl.Vector2{15 + 32, 440}, 22, rl.Color{180, 205, 230, 230}, 160)
+					spawn_level2_particles(&particles, rl.Vector2{15 + 76, 440}, 22, rl.Color{180, 205, 230, 230}, 160)
+				}
+			}
+
+			if campaign.health <= 0 && !campaign.life_lost {
+				campaign.lives -= 1
+				campaign.life_lost = true
+			}
 
 		// -------------------------------------------------------------
 		// PLAYER UPDATE
@@ -1041,6 +1084,7 @@ show_level_two_animation :: proc(
 				campaign.ammo -= 1
 				shoot_cooldown = 0.2
 				shoot_sprite_timer = 0.18
+				play_shot_sound()
 
 				spawn_x := player_pos.x + (player_facing_left ? -28.0 : 28.0)
 				spawn_y := player_pos.y - 3.0
@@ -1238,6 +1282,7 @@ show_level_two_animation :: proc(
 				e.fire_timer -= dt
 				if e.fire_timer <= 0.0 {
 					e.fire_timer = fire_interval
+					play_shot_sound()
 
 					bullet_dir: f32 = e.facing_left ? -1.0 : 1.0
 					if player_on_same_platform || math.abs(player_pos.x - e.position.x) < 550.0 {
@@ -1262,6 +1307,7 @@ show_level_two_animation :: proc(
 
 					spawn_level2_particles(&particles, bullet_spawn, 4, rl.Color{255, 60, 120, 240}, 100)
 				}
+			}
 			}
 		}
 
@@ -1344,6 +1390,7 @@ show_level_two_animation :: proc(
 			p.life_time += dt
 			if p.life_time >= p.max_life do p.active = false
 		}
+		} // end if !is_paused
 
 		// -------------------------------------------------------------
 		// DRAWING PHASE
@@ -1384,13 +1431,15 @@ show_level_two_animation :: proc(
 		draw_level2_crates(crates[:])
 
 		// 7. Spaceship (Start Point 1)
-		ship_y: f32 = 365
+		ship_x: f32 = 15.0
+		ship_y: f32 = 365.0
 		if intro_time < ship_landing_duration {
 			ship_progress := intro_time / ship_landing_duration
-			ship_progress = ship_progress * ship_progress * (3 - 2 * ship_progress)
-			ship_y = 150 + (365 - 150) * ship_progress
+			ship_smooth := ship_progress * ship_progress * (3.0 - 2.0 * ship_progress)
+			ship_x = -40.0 + (15.0 - (-40.0)) * ship_smooth
+			ship_y = -100.0 + (365.0 - (-100.0)) * ship_smooth
 		}
-		draw_level2_spaceship(spaceship_texture, 15, ship_y, ship_landed)
+		draw_level2_spaceship(spaceship_texture, ship_x, ship_y, ship_landed, total_time)
 
 		// 8. Communication Disk (Checkpoint 4): Lights turn on when reached!
 		draw_level2_communication_disk(level_data.checkpoint_pos.x, level_data.checkpoint_pos.y, total_time, disc_activated)
@@ -1475,10 +1524,16 @@ show_level_two_animation :: proc(
 
 			display_pos := player_pos
 			if intro_active {
-				progress := math.min((intro_time - ship_landing_duration) / player_exit_duration, f32(1))
+				exit_time := intro_time - ship_landing_duration
+				progress := math.min(exit_time / player_exit_duration, f32(1.0))
+				jump_arc := f32(math.sin(f64(progress * math.PI))) * 45.0
 				display_pos = rl.Vector2{
-					65 + 95 * progress,
-					325 + 85 * progress - 280 * progress * (1 - progress),
+					100.0 + (player_pos.x - 100.0) * progress,
+					390.0 + (player_pos.y - 390.0) * progress - jump_arc,
+				}
+				if !player_jump_landed && progress >= 0.95 {
+					player_jump_landed = true
+					spawn_level2_particles(&particles, rl.Vector2{player_pos.x, player_pos.y + 26}, 16, rl.Color{180, 210, 235, 220}, 90)
 				}
 			}
 			p_dest := rl.Rectangle{display_pos.x, display_pos.y, 64, 64}
@@ -1531,12 +1586,21 @@ show_level_two_animation :: proc(
 		// Disc Status Indicator
 		draw_disc_status(disc_activated)
 
-		// // Objective
-		// if !disc_activated {
-		// 	rl.DrawText("OBJECTIVE: Reach disc checkpoint", 830, 24, 14, rl.Color{230, 200, 90, 255})
-		// } else {
-		// 	rl.DrawText("OBJECTIVE: Proceed right to extraction", 830, 24, 14, rl.Color{100, 220, 255, 255})
-		// }
+		// Intro Banner
+		if intro_active {
+			fade := f32(1.0)
+			if intro_time > ship_landing_duration + 0.8 {
+				fade = math.max(0.0, (intro_duration - intro_time) / (intro_duration - (ship_landing_duration + 0.8)))
+			}
+			alpha := u8(255.0 * fade)
+			if alpha > 0 {
+				title_text :: "LEVEL 2: SURFACE RECON"
+				title_w := rl.MeasureText(title_text, 30)
+				rl.DrawRectangle((SCREEN_W - title_w) / 2 - 20, 110, title_w + 40, 50, rl.Color{10, 15, 25, u8(180 * fade)})
+				rl.DrawRectangleLines((SCREEN_W - title_w) / 2 - 20, 110, title_w + 40, 50, rl.Color{60, 180, 255, alpha})
+				rl.DrawText(title_text, (SCREEN_W - title_w) / 2, 122, 30, rl.Color{100, 230, 255, alpha})
+			}
+		}
 
 		// Game Over Screen
 		if campaign.health <= 0 {
@@ -1551,9 +1615,12 @@ show_level_two_animation :: proc(
 			rl.DrawText("Press [ESC] to Exit", (SCREEN_W - rl.MeasureText("Press [ESC] to Exit", 16)) / 2, 365, 16, rl.Color{160, 175, 200, 255})
 		}
 
+		if is_paused {
+			draw_pause_screen(&is_paused)
+		}
+
 		rl.EndDrawing()
 	}
-}
 }
 
 // =========================================================================
@@ -1614,7 +1681,8 @@ draw_level3_laser_drop :: proc(drop: ^Level3_Laser_Drop, total_time: f32) {
 show_level_three_animation :: proc(
 	campaign: ^Campaign_State,
 	spaceship_texture, player_texture, shooting_texture, environment_texture, alien_texture, vehicle_enemies_texture: rl.Texture2D,
-) {
+) 
+{
 	map_data := load_level3_map()
 	platforms := map_data.platforms
 	enemies := map_data.enemies
@@ -1705,10 +1773,10 @@ show_level_three_animation :: proc(
 		if shop_open {
 			mouse := rl.GetMousePosition()
 			buttons := [?]rl.Rectangle{
-				{250, 280, 150, 95},
-				{410, 280, 150, 95},
-				{570, 280, 150, 95},
-				{730, 280, 150, 95},
+				{250, 275, 160, 125},
+				{430, 275, 160, 125},
+				{610, 275, 160, 125},
+				{790, 275, 160, 125},
 			}
 			costs := [?]i32{50, 50, 50, 100}
 			if rl.IsMouseButtonPressed(.LEFT) {
@@ -1839,6 +1907,7 @@ show_level_three_animation :: proc(
 				campaign.ammo -= 1
 				shoot_cooldown = 0.2
 				shoot_sprite_timer = 0.18
+				play_shot_sound()
 				spawn_x := player_pos.x + (player_facing_left ? -28.0 : 28.0)
 				spawn_y := player_pos.y - 3.0
 				bullet_speed: f32 = player_facing_left ? -650.0 : 650.0
@@ -2043,6 +2112,7 @@ show_level_three_animation :: proc(
 				e.fire_timer -= dt
 				if e.fire_timer <= 0.0 {
 					e.fire_timer = e.fire_interval
+					play_shot_sound()
 					bullet_dir: f32 = e.facing_left ? -1.0 : 1.0
 					if math.abs(player_pos.x - e.position.x) < 550.0 {
 						bullet_dir = player_pos.x < e.position.x ? -1.0 : 1.0
@@ -2296,10 +2366,10 @@ show_level_three_animation :: proc(
 			rl.DrawText(score_text, 520, 245, 22, rl.Color{255, 220, 100, 255})
 
 			shop_buttons := [?]rl.Rectangle{
-				{250, 280, 150, 95},
-				{410, 280, 150, 95},
-				{570, 280, 150, 95},
-				{730, 280, 150, 95},
+				{250, 275, 160, 125},
+				{430, 275, 160, 125},
+				{610, 275, 160, 125},
+				{790, 275, 160, 125},
 			}
 			shop_labels := [?]string{"AMMO", "FUEL", "HEALTH", "LASER"}
 			shop_costs := [?]i32{50, 50, 50, 100}
@@ -2687,10 +2757,10 @@ show_level_four_animation :: proc(
 		if shop_open {
 			mouse := rl.GetMousePosition()
 			buttons := [?]rl.Rectangle{
-				{250, 280, 150, 95},
-				{410, 280, 150, 95},
-				{570, 280, 150, 95},
-				{730, 280, 150, 95},
+				{250, 275, 160, 125},
+				{430, 275, 160, 125},
+				{610, 275, 160, 125},
+				{790, 275, 160, 125},
 			}
 			costs := [?]i32{50, 50, 50, 100}
 			if rl.IsMouseButtonPressed(.LEFT) {
@@ -2820,6 +2890,7 @@ show_level_four_animation :: proc(
 				campaign.ammo -= 1
 				shoot_cooldown = 0.2
 				shoot_sprite_timer = 0.18
+				play_shot_sound()
 
 				spawn_x := player_pos.x + (player_facing_left ? -28.0 : 28.0)
 				spawn_y := player_pos.y - 3.0
@@ -3047,6 +3118,7 @@ show_level_four_animation :: proc(
 				sa.fire_timer -= dt
 				if sa.fire_timer <= 0.0 {
 					sa.fire_timer = sa.fire_interval
+					play_shot_sound()
 					aim_dir := normalize(player_pos - sa.position)
 					bullet_spawn := sa.position + rl.Vector2{aim_dir.x * 18.0, aim_dir.y * 8.0}
 					for &b in bullets {
@@ -3110,6 +3182,7 @@ show_level_four_animation :: proc(
 				e.fire_timer -= dt
 				if e.fire_timer <= 0.0 {
 					e.fire_timer = e.fire_interval
+					play_shot_sound()
 
 					aim_vec := normalize(player_pos - e.position)
 					bullet_spawn := e.position + rl.Vector2{aim_vec.x * 22.0, aim_vec.y * 10.0}
@@ -3807,6 +3880,7 @@ show_level_five_animation :: proc(
 			if rl.IsKeyDown(.SPACE) && shoot_cooldown <= 0 && campaign.ammo > 0 {
 				shoot_cooldown = SHOOT_INTERVAL
 				campaign.ammo -= 1
+				play_shot_sound()
 				fire_l5_bullet(
 					&bullets,
 					player_pos + rl.Vector2{player_radius, 0},
@@ -3873,6 +3947,7 @@ show_level_five_animation :: proc(
 				al.fire_timer += dt
 				if al.fire_timer >= al.fire_interval {
 					al.fire_timer = 0
+					play_shot_sound()
 					fdx := player_pos.x - al.position.x
 					fdy := player_pos.y - al.position.y
 					flen := math.sqrt(fdx*fdx + fdy*fdy)
@@ -4015,6 +4090,7 @@ show_level_five_animation :: proc(
 					boss.bullet_timer += dt
 					if boss.bullet_timer >= boss.bullet_interval {
 						boss.bullet_timer = 0
+						play_shot_sound()
 						spread_count := 3
 						for si in 0 ..< spread_count {
 							base_angle := math.atan2(player_pos.y - boss.position.y, player_pos.x - boss.position.x)

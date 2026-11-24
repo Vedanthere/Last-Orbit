@@ -41,6 +41,7 @@ update_player_bullets :: proc(game: ^Game, campaign: ^Campaign_State, dt: f32) {
 	game.player.shoot_timer -= dt
 	if rl.IsKeyDown(.SPACE) && game.player.shoot_timer <= 0 && campaign.ammo > 0 {
 		spawn_player_bullet(game)
+		play_shot_sound()
 		campaign.ammo -= 1
 		game.player.shoot_timer = data.Player_Shooting.Cooldown
 	}
@@ -151,6 +152,7 @@ update_enemy_bullets :: proc(game: ^Game, dt: f32) {
 		enemy.fire_timer -= dt
 		if enemy.fire_timer <= 0 {
 			spawn_enemy_bullet(game, enemy.position, game.player.position)
+			play_shot_sound()
 			enemy.fire_timer = data.Enemy.Fire_Interval
 		}
 	}
