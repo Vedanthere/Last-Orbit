@@ -1,5 +1,6 @@
 I have created all the assets including spaceship, alien, walkable-alien, player, and player-shooting stored in `assets` folder. 
- 
+ Audio:
+
 | Model | What you used it for |
 |---|---|
 |Copilot  | Enemy spawning   |  
@@ -17,3 +18,5 @@ Copilot| Debugged player movement, adding and working with vectors and direction
 | Copilot       | Implemented level 4, specifically the spaceship animaiton & the mechnics of the enemies. |
 | Copilot              | Added the enemies spawning and final boss shooting mechnics in the circular way.                                                                                          |
 | Copilot                      | Drew the planet shaped for game end                                                                                                                                                                           |
+| Copilot                              | Added animation to go from level 4 to level 5 (spaceship flying)                                                                                                                                                                                                              |
+|                                      |                                                                                                                                                                                                                                                                                   |
