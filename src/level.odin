@@ -137,10 +137,25 @@ activate_checkpoint :: proc(
 
 draw_disc_status :: proc(disc_activated: bool) {
 	if disc_activated {
-		rl.DrawText("DISC: ON", 760, 24, 14, rl.Color{65, 240, 180, 255})
+		rl.DrawText("DISC: ON", 855, 24, 14, rl.Color{65, 240, 180, 255})
 	} else {
-		rl.DrawText("DISC: OFF", 760, 24, 14, rl.Color{240, 90, 100, 255})
+		rl.DrawText("DISC: OFF", 855, 24, 14, rl.Color{240, 90, 100, 255})
 	}
+}
+
+draw_laser_hud_symbol :: proc(x, y, lasers: i32) {
+	if lasers <= 0 do return
+	rl.DrawRectangle(x, y, 86, 20, rl.Color{20, 28, 48, 230})
+	rl.DrawRectangleLines(x, y, 86, 20, rl.Color{255, 215, 60, 255})
+
+	// Laser beam symbol
+	cy := f32(y + 10)
+	rl.DrawCircle(x + 10, y + 10, 3.5, rl.Color{255, 220, 60, 255})
+	rl.DrawLineEx(rl.Vector2{f32(x + 11), cy}, rl.Vector2{f32(x + 28), cy}, 4.0, rl.Color{255, 210, 50, 230})
+	rl.DrawLineEx(rl.Vector2{f32(x + 11), cy}, rl.Vector2{f32(x + 28), cy}, 1.5, rl.WHITE)
+
+	laser_str := strings.clone_to_cstring(fmt.tprintf("[L] x%d", lasers), context.temp_allocator)
+	rl.DrawText(laser_str, x + 33, y + 4, 13, rl.Color{255, 230, 90, 255})
 }
 
 level2_enemy_on_player_platform :: proc(
@@ -1582,6 +1597,7 @@ show_level_two_animation :: proc(
 		rl.DrawRectangleLines(570, 20, 180, 20, rl.Color{45, 65, 95, 255})
 		score_str := strings.clone_to_cstring(fmt.tprintf("SCORE: %d", campaign.score), context.temp_allocator)
 		rl.DrawText(score_str, 578, 24, 14, rl.Color{255, 220, 100, 255})
+		draw_laser_hud_symbol(760, 20, campaign.lasers)
 
 		// Disc Status Indicator
 		draw_disc_status(disc_activated)
@@ -1734,6 +1750,7 @@ show_level_three_animation :: proc(
 		if dt > 0.05 do dt = 0.05
 		total_time += dt
 		intro_time = math.min(intro_time + dt, intro_duration)
+		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
 
 		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
 			player_pos = checkpoint_spawn
@@ -2021,7 +2038,7 @@ show_level_three_animation :: proc(
 				)
 				if on_drop_platform && rl.CheckCollisionRecs(drop_rect, player_rect) {
 					laser_drop.collected = true
-					campaign.lasers = 1
+					campaign.lasers += 1
 					floating_text = Level2_Floating_Text{
 						text      = "+1 ORBITAL LASER! [PRESS 'L' TO VAPORIZE]",
 						position  = laser_drop.position + rl.Vector2{-130, -30},
@@ -2307,6 +2324,21 @@ show_level_three_animation :: proc(
 			rl.DrawCircle(i32(p.position.x), i32(p.position.y), p.size, rl.Color{p.color.r, p.color.g, p.color.b, alpha})
 		}
 
+		if laser_flash_timer > 0 {
+			rl.DrawLineEx(
+				rl.Vector2{player_pos.x - 1200, laser_beam_y},
+				rl.Vector2{player_pos.x + 1200, laser_beam_y},
+				6,
+				rl.Color{255, 245, 180, 230},
+			)
+			rl.DrawLineEx(
+				rl.Vector2{player_pos.x - 1200, laser_beam_y},
+				rl.Vector2{player_pos.x + 1200, laser_beam_y},
+				2,
+				rl.WHITE,
+			)
+		}
+
 		// Draw Player
 		if campaign.health > 0 {
 			active_player_tex := player_texture
@@ -2353,6 +2385,7 @@ show_level_three_animation :: proc(
 		rl.DrawRectangleLines(570, 20, 180, 20, rl.Color{45, 65, 95, 255})
 		score_str := strings.clone_to_cstring(fmt.tprintf("SCORE: %d", campaign.score), context.temp_allocator)
 		rl.DrawText(score_str, 578, 24, 14, rl.Color{255, 220, 100, 255})
+		draw_laser_hud_symbol(760, 20, campaign.lasers)
 		draw_disc_status(disc_activated)
 
 		if shop_open {
@@ -2683,6 +2716,8 @@ show_level_four_animation :: proc(
 	disc_activated := false
 	shop_open := false
 	shop_message := ""
+	laser_flash_timer: f32 = 0.0
+	laser_beam_y: f32 = 0.0
 
 	// Spaceship Reclaiming State
 	spaceship_pos := map_data.spaceship_pos
@@ -2712,6 +2747,7 @@ show_level_four_animation :: proc(
 		if dt > 0.05 do dt = 0.05
 		total_time += dt
 		intro_time = math.min(intro_time + dt, intro_duration)
+		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
 
 		// Respawn after death
 		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
@@ -2785,6 +2821,9 @@ show_level_four_animation :: proc(
 					case .Shop_Health:
 						campaign.health = math.min(campaign.health + 100, 100)
 						shop_message = "+100 HEALTH"
+					case .Shop_Laser:
+						campaign.lasers += 1
+						shop_message = "+1 LASER CHARGE"
 					}
 					break
 				}
@@ -2910,6 +2949,63 @@ show_level_four_animation :: proc(
 					}
 				}
 				spawn_level2_particles(&particles, rl.Vector2{spawn_x, spawn_y}, 5, rl.Color{100, 230, 255, 255}, 140)
+			}
+
+			// ORBITAL LASER: KEY "L"
+			if rl.IsKeyPressed(.L) {
+				if campaign.lasers > 0 {
+					campaign.lasers -= 1
+					laser_flash_timer = 0.35
+					laser_beam_y = player_pos.y
+					kills := 0
+
+					for &e in enemies {
+						if e.alive && math.abs(e.position.y - laser_beam_y) < 45.0 {
+							e.alive = false
+							e.health = 0
+							campaign.score += 10
+							kills += 1
+							spawn_level2_particles(&particles, e.position, 28, rl.Color{255, 60, 140, 255}, 220)
+						}
+					}
+
+					for &v in vehicles {
+						if v.alive && math.abs(v.position.y - laser_beam_y) < 55.0 {
+							v.alive = false
+							v.health = 0
+							campaign.score += 50
+							kills += 1
+							spawn_level2_particles(&particles, v.position, 45, rl.Color{255, 180, 50, 255}, 280)
+						}
+					}
+
+					for &sa in small_aliens {
+						if sa.alive && math.abs(sa.position.y - laser_beam_y) < 45.0 {
+							sa.alive = false
+							sa.health = 0
+							campaign.score += 10
+							kills += 1
+							spawn_level2_particles(&particles, sa.position, 18, rl.Color{140, 255, 70, 255}, 180)
+						}
+					}
+
+					floating_text = Level2_Floating_Text{
+						text      = fmt.tprintf("ORBITAL LASER! %d ENEMIES VAPORIZED!", kills),
+						position  = rl.Vector2{player_pos.x - 120, player_pos.y - 40},
+						color     = rl.Color{255, 235, 90, 255},
+						life_time = 2.2,
+						active    = true,
+					}
+					spawn_level2_particles(&particles, player_pos, 25, rl.Color{255, 240, 100, 255}, 200)
+				} else {
+					floating_text = Level2_Floating_Text{
+						text      = "NO LASER CHARGES!",
+						position  = rl.Vector2{player_pos.x - 90, player_pos.y - 40},
+						color     = rl.Color{255, 80, 80, 255},
+						life_time = 1.5,
+						active    = true,
+					}
+				}
 			}
 
 			// Checkpoint Activation
@@ -3405,6 +3501,21 @@ show_level_four_animation :: proc(
 			rl.DrawCircle(i32(p.position.x), i32(p.position.y), p.size, rl.Color{p.color.r, p.color.g, p.color.b, alpha})
 		}
 
+		if laser_flash_timer > 0 {
+			rl.DrawLineEx(
+				rl.Vector2{player_pos.x - 1200, laser_beam_y},
+				rl.Vector2{player_pos.x + 1200, laser_beam_y},
+				6,
+				rl.Color{255, 245, 180, 230},
+			)
+			rl.DrawLineEx(
+				rl.Vector2{player_pos.x - 1200, laser_beam_y},
+				rl.Vector2{player_pos.x + 1200, laser_beam_y},
+				2,
+				rl.WHITE,
+			)
+		}
+
 		// Draw Player
 		if campaign.health > 0 && !spaceship_boarded {
 			active_player_tex := player_texture
@@ -3451,6 +3562,7 @@ show_level_four_animation :: proc(
 		rl.DrawRectangleLines(570, 20, 180, 20, rl.Color{45, 65, 95, 255})
 		score_str := strings.clone_to_cstring(fmt.tprintf("SCORE: %d", campaign.score), context.temp_allocator)
 		rl.DrawText(score_str, 578, 24, 14, rl.Color{255, 220, 100, 255})
+		draw_laser_hud_symbol(760, 20, campaign.lasers)
 		draw_disc_status(disc_activated)
 
 		// Objective text banner
@@ -3562,12 +3674,14 @@ Level5_Alien :: struct {
 
 Level5_Boss :: struct {
 	position:        rl.Vector2,
+	velocity:        rl.Vector2,
 	health:          i32,
 	max_hp:          i32,
 	alive:           bool,
 	hit_flash:       f32,
 	charge_timer:    f32,
 	is_charging:     bool,
+	charge_dir:      f32,
 	move_timer:      f32,
 	bullet_timer:    f32,
 	bullet_interval: f32,
@@ -3756,6 +3870,7 @@ draw_l5_hud :: proc(
 
 	score_str := strings.clone_to_cstring(fmt.tprintf("SCORE: %d", campaign.score), context.temp_allocator)
 	rl.DrawText(score_str, 430, 18, 13, rl.Color{255, 220, 100, 255})
+	draw_laser_hud_symbol(530, 14, campaign.lasers)
 	if boss_defeated {
 		rl.DrawText(
 			"BOSS DEFEATED — FLY TO THE PLANET!",
@@ -3785,6 +3900,8 @@ show_level_five_animation :: proc(
 	total_time      : f32 = 0
 	shoot_cooldown  : f32 = 0
 	camera_x        : f32 = 0
+	laser_flash_timer : f32 = 0
+	laser_beam_y      : f32 = 0
 
 	// Boss
 	boss := Level5_Boss{
@@ -3864,8 +3981,37 @@ show_level_five_animation :: proc(
 				move.x /= move_len
 				move.y /= move_len
 			}
-			player_vel += move * PLAYER_SPEED * dt * 8.0
-			player_vel *= 0.85
+
+			// Boss proximity gravity/drag field: smoothly slows spaceship when close to final boss
+			thrust_scale : f32 = 1.0
+			vel_damping  : f32 = 0.85
+			if boss.alive {
+				BOSS_SLOW_RADIUS :: f32(280.0)
+				BOSS_CORE_RADIUS :: f32(92.0) // player_radius (24) + boss radius (68)
+				pdx := player_pos.x - boss.position.x
+				pdy := player_pos.y - boss.position.y
+				pdist := math.sqrt(pdx*pdx + pdy*pdy)
+				if pdist < BOSS_SLOW_RADIUS {
+					prox := clamp((BOSS_SLOW_RADIUS - pdist) / (BOSS_SLOW_RADIUS - BOSS_CORE_RADIUS), 0.0, 1.0)
+					smooth_prox := prox * prox * (3.0 - 2.0 * prox)
+					thrust_scale = 1.0 - 0.65 * smooth_prox
+					vel_damping  = 0.85 - 0.14 * smooth_prox
+
+					// Soft outward velocity push when very close so ship doesn't clip/glitch into boss
+					if pdist < BOSS_CORE_RADIUS + 30.0 && pdist > 0.001 {
+						push_strength := (1.0 - clamp((pdist - BOSS_CORE_RADIUS) / 30.0, 0.0, 1.0)) * 520.0
+						player_vel.x += (pdx / pdist) * push_strength * dt
+						player_vel.y += (pdy / pdist) * push_strength * dt
+					}
+
+					if rl.GetRandomValue(0, 100) < 35 {
+						spawn_l5_particles(&particles, player_pos, 1, rl.Color{180, 90, 255, 200}, 45)
+					}
+				}
+			}
+
+			player_vel += move * PLAYER_SPEED * thrust_scale * dt * 8.0
+			player_vel *= vel_damping
 			player_pos += player_vel * dt
 			player_pos.x = clamp(player_pos.x, player_radius, LEVEL5_WORLD_WIDTH  - player_radius)
 			player_pos.y = clamp(player_pos.y, player_radius, LEVEL5_WORLD_HEIGHT - player_radius)
@@ -3877,6 +4023,7 @@ show_level_five_animation :: proc(
 
 			// SHOOTING
 			shoot_cooldown = math.max(0.0, shoot_cooldown - dt)
+			laser_flash_timer = math.max(0.0, laser_flash_timer - dt)
 			if rl.IsKeyDown(.SPACE) && shoot_cooldown <= 0 && campaign.ammo > 0 {
 				shoot_cooldown = SHOOT_INTERVAL
 				campaign.ammo -= 1
@@ -3889,6 +4036,38 @@ show_level_five_animation :: proc(
 					false,
 				)
 				campaign.score += 1
+			}
+
+			// ORBITAL LASER: KEY "L"
+			if rl.IsKeyPressed(.L) && campaign.lasers > 0 {
+				campaign.lasers -= 1
+				laser_flash_timer = 0.4
+				laser_beam_y = player_pos.y
+				play_shot_sound()
+				spawn_l5_particles(&particles, player_pos, 25, rl.Color{255, 240, 100, 255}, 200)
+
+				for i in 0 ..< 32 {
+					al := &aliens[i]
+					if al.alive && math.abs(al.position.y - laser_beam_y) < 55.0 {
+						al.alive = false
+						al.health = 0
+						campaign.score += 25
+						spawn_l5_particles(&particles, al.position, 24, rl.Color{255, 80, 140, 255}, 180)
+					}
+				}
+
+				if boss.alive && math.abs(boss.position.y - laser_beam_y) < 85.0 {
+					boss.health -= 120
+					boss.hit_flash = 0.35
+					campaign.score += 50
+					spawn_l5_particles(&particles, boss.position, 35, rl.Color{255, 220, 80, 255}, 200)
+					if boss.health <= 0 {
+						boss.alive = false
+						boss_defeated = true
+						campaign.score += 500
+						spawn_l5_particles(&particles, boss.position, 80, rl.Color{200, 80, 255, 255}, 200)
+					}
+				}
 			}
 
 			// OBSTACLE WAVE SPAWN
@@ -4058,20 +4237,28 @@ show_level_five_animation :: proc(
 					boss.position.y += (player_pos.y - boss.position.y) * 1.2 * dt
 					boss.position.y  = clamp(boss.position.y, 60, LEVEL5_WORLD_HEIGHT - 60)
 
-					// Charge lunge
+					// Charge lunge (velocity-based, no snap/teleport)
 					charge_interval := f32(6.0)
-					boss.charge_timer += dt
-					if boss.charge_timer >= charge_interval {
-						boss.charge_timer = 0
-						boss.is_charging  = true
-					}
-					if boss.is_charging {
-						dir : f32 = player_pos.x < boss.position.x ? -1 : 1
-						boss.position.x += dir * 300.0 * dt
-						if math.abs(boss.position.x - player_pos.x) < 80 || math.abs(boss.position.x - LEVEL5_BOSS_SPAWN.x) > 500 {
-							boss.is_charging = false
-							boss.position.x  = LEVEL5_BOSS_SPAWN.x
+					if !boss.is_charging {
+						boss.charge_timer += dt
+						if boss.charge_timer >= charge_interval {
+							boss.charge_timer = 0
+							boss.is_charging  = true
+							boss.charge_dir   = player_pos.x < boss.position.x ? -1 : 1
 						}
+					}
+
+					if boss.is_charging {
+						target_vx := boss.charge_dir * 300.0
+						boss.velocity.x += (target_vx - boss.velocity.x) * math.min(1.0, 6.0 * dt)
+
+						passed_player := (boss.charge_dir < 0 && boss.position.x <= player_pos.x + 80) ||
+						                 (boss.charge_dir > 0 && boss.position.x >= player_pos.x - 80)
+						too_far       := math.abs(boss.position.x - LEVEL5_BOSS_SPAWN.x) > 500
+						if passed_player || too_far {
+							boss.is_charging = false
+						}
+
 						if player_invincible <= 0 {
 							cb_dx := boss.position.x - player_pos.x
 							cb_dy := boss.position.y - player_pos.y
@@ -4081,10 +4268,18 @@ show_level_five_animation :: proc(
 								player_hit_flash  = 0.5
 								player_invincible = 1.2
 								boss.is_charging  = false
-								boss.position.x   = LEVEL5_BOSS_SPAWN.x
+								boss.velocity.x   = -boss.charge_dir * 160.0
 							}
 						}
+					} else {
+						// Smoothly glide back toward anchor X using velocity instead of snapping
+						return_dx := LEVEL5_BOSS_SPAWN.x - boss.position.x
+						target_vx := clamp(return_dx * 1.8, -220.0, 220.0)
+						boss.velocity.x += (target_vx - boss.velocity.x) * math.min(1.0, 4.0 * dt)
 					}
+
+					boss.position.x += boss.velocity.x * dt
+					boss.position.x  = clamp(boss.position.x, 120, LEVEL5_WORLD_WIDTH - 120)
 
 					// Bullet spray
 					boss.bullet_timer += dt
@@ -4205,6 +4400,13 @@ show_level_five_animation :: proc(
 			if !p.active do continue
 			alpha := u8(255.0 * math.max(0.0, p.life_time / p.max_life))
 			rl.DrawCircleV(p.position + cam_offset, p.size, rl.Color{p.color.r, p.color.g, p.color.b, alpha})
+		}
+
+		// Laser beam (screen-space)
+		if laser_flash_timer > 0 {
+			beam_y := laser_beam_y + cam_offset.y
+			rl.DrawLineEx(rl.Vector2{0, beam_y}, rl.Vector2{f32(SCREEN_W), beam_y}, 8.0, rl.Color{255, 235, 140, 230})
+			rl.DrawLineEx(rl.Vector2{0, beam_y}, rl.Vector2{f32(SCREEN_W), beam_y}, 2.5, rl.WHITE)
 		}
 
 		// Player ship + radar circle

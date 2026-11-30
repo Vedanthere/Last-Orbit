@@ -2,43 +2,8 @@ package main
 
 import "core:fmt"
 import "core:math"
-import "core:os"
-import "core:strconv"
 import "core:strings"
 import rl "vendor:raylib"
-
-// Locate a data file by trying paths relative to common working directories.
-locate_data_file :: proc(name: string) -> string {
-	candidates := [?]string{
-		fmt.tprintf("data/%s", name),
-		fmt.tprintf("../data/%s", name),
-		name,
-	}
-	for path in candidates {
-		if os.exists(path) {
-			return path
-		}
-	}
-	// Fall back to the first candidate; reading will fail and log a warning.
-	return fmt.tprintf("data/%s", name)
-}
-
-// Parse one whitespace-separated token as f32. Returns 0 on failure.
-parse_f32 :: proc(token: string) -> f32 {
-	v, ok := strconv.parse_f32(token)
-	if !ok do fmt.printf("[WARN] level data: could not parse '%s' as f32\n", token)
-	return v
-}
-
-// Environment layout for Level 2 loaded from data/level2.txt.
-create_level2_platforms :: proc() -> [16]Level2_Platform {
-	map_data := load_level2_map()
-	return map_data.platforms
-}
-
-create_level2_crates :: proc() -> [0]Level2_Decoration_Crate {
-	return [0]Level2_Decoration_Crate{}
-}
 
 // Background: Red Blood Moon with subtle parallax
 draw_level2_moon :: proc(x, y, radius: f32) {
