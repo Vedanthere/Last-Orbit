@@ -3,10 +3,8 @@ package main
 import "core:math"
 import rl "vendor:raylib"
 
-// =========================================================================
-// VEHICLE ENEMIES (vehicle-enemies.png)
+// 
 // Flying / descending alien gunships introduced in Level 3
-// =========================================================================
 
 Vehicle_Enemy :: struct {
 	position:      rl.Vector2,
@@ -93,17 +91,17 @@ update_vehicle_enemies :: proc(
 		}
 	}
 }
-
+// Draws the vehicle enemies on the screen, including their health bars and thruster glow
 draw_vehicle_enemies :: proc(vehicles: []Vehicle_Enemy, texture: rl.Texture2D) {
 	for v in vehicles {
 		if !v.alive do continue
-
+		// Hovering animation for visual effect
 		hover_y := f32(math.sin(f64(v.hover_anim))) * 5.0
 		dest_pos := v.position + rl.Vector2{0, hover_y}
 
 		v_source := rl.Rectangle{0, 0, f32(texture.width), f32(texture.height)}
 		if v.facing_left do v_source.width = -v_source.width
-
+		// Draw the vehicle sprite with a tint if it was recently hit
 		dest_rect := rl.Rectangle{dest_pos.x, dest_pos.y, 76, 76}
 		tint := v.hit_flash > 0 ? rl.Color{255, 120, 120, 255} : rl.WHITE
 

@@ -10,7 +10,7 @@ Wall :: struct {
 	health: i32,
 	active: bool,
 }
-
+// Appends a new wall tile to the walls array at the specified column and row.
 append_level_one_wall :: proc(walls: ^[dynamic]Wall, col, row: i32) {
 	append(walls, Wall{
 		rect = rl.Rectangle{
@@ -23,7 +23,7 @@ append_level_one_wall :: proc(walls: ^[dynamic]Wall, col, row: i32) {
 		active = true,
 	})
 }
-
+// Checks if a new wall tile can be placed at the specified position without violating the clearance rules.
 level_one_wall_has_clearance :: proc(walls: []Wall, tile: rl.Rectangle) -> bool {
 	// Two empty tiles must remain between any two generated wall tiles.
 	min_center_distance := LEVEL1_WALL_TILE_SIZE * 3.0
@@ -45,14 +45,11 @@ level_one_wall_has_clearance :: proc(walls: []Wall, tile: rl.Rectangle) -> bool 
 
 	return true
 }
-
+// Generates the walls for level one, ensuring they don't overlap with the enemy lane and have proper clearance.
 generate_level_one_walls :: proc() -> (walls: [dynamic]Wall, player_spawn: rl.Vector2) {
 	walls = make([dynamic]Wall)
 	player_spawn = rl.Vector2{LEVEL1_WALL_TILE_SIZE * 1.5, f32(SCREEN_H) / 2}
 
-	// The formation stays on the right side. Protect its entire vertical
-	// lane because the existing enemy movement moves the formation up and
-	// down after it spawns.
 	formation_center_x := f32(SCREEN_W) * 3 / 4
 	enemy_lane := rl.Rectangle{
 		formation_center_x -
@@ -66,9 +63,6 @@ generate_level_one_walls :: proc() -> (walls: [dynamic]Wall, player_spawn: rl.Ve
 		f32(SCREEN_H),
 	}
 
-	// Generate sparse, random cover on both sides of the protected enemy
-	// lane. Keep the spawn side open so the player can leave the starting
-	// area, and leave the outer screen border open for travel around walls.
 	for col: i32 = 4; col <= 21; col += 1 {
 		for row: i32 = 1; row <= 12; row += 1 {
 			if rl.GetRandomValue(0, 99) >= 18 do continue
@@ -88,7 +82,7 @@ generate_level_one_walls :: proc() -> (walls: [dynamic]Wall, player_spawn: rl.Ve
 
 	return walls, player_spawn
 }
-
+// Draws the walls on the screen, including their health status and visual effects for damage.
 draw_wall :: proc(wall: ^Wall) {
 	if !wall.active do return
 
@@ -160,7 +154,7 @@ draw_wall :: proc(wall: ^Wall) {
 
 	center := rl.Vector2{r.x + r.width / 2, r.y + r.height / 2}
 	rl.DrawCircleV(center, 3, rl.Color{180, 245, 255, 255})
-
+// Draws the bolts at the corners of the wall tile
 	bolt_offset :: f32(6)
 	bolt_color := rl.Color{65, 85, 115, 255}
 	rl.DrawCircle(i32(r.x + bolt_offset), i32(r.y + bolt_offset), 1.5, bolt_color)
@@ -251,7 +245,7 @@ draw_walls :: proc(walls: []Wall) {
 		draw_wall(&wall)
 	}
 }
-
+// Resolves the collision between a circle and a wall rectangle, adjusting the circle's position to prevent overlap.
 resolve_circle_wall_collision :: proc(pos: ^rl.Vector2, radius: f32, wall: rl.Rectangle) {
 	closest_x := clamp(pos.x, wall.x, wall.x + wall.width)
 	closest_y := clamp(pos.y, wall.y, wall.y + wall.height)
@@ -296,7 +290,7 @@ resolve_circle_wall_collision :: proc(pos: ^rl.Vector2, radius: f32, wall: rl.Re
 		}
 	}
 }
-
+// Resolves collisions between a circle and all active walls, adjusting the circle's position to prevent overlap.
 resolve_wall_collisions :: proc(pos: ^rl.Vector2, radius: f32, walls: []Wall) {
 	for wall in walls {
 		if !wall.active do continue

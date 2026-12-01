@@ -19,7 +19,7 @@ Level2_Supply_Reward :: enum {
 	Laser,
 }
 
-
+// Creates two supply drops for level 2, ensuring they are on different platforms and not on pillars.
 create_level2_supply_drops :: proc(platforms: []Level2_Platform) -> [2]Level2_Supply_Drop {
 	drops: [2]Level2_Supply_Drop
 	candidates: [16]i32
@@ -76,7 +76,7 @@ create_level2_supply_drops :: proc(platforms: []Level2_Platform) -> [2]Level2_Su
 
 	return drops
 }
-
+// Creates four supply drops for level 4, ensuring they are on different platforms and not on pillars.
 create_level4_supply_drops :: proc(platforms: []Level2_Platform) -> [4]Level2_Supply_Drop {
 	drops: [4]Level2_Supply_Drop
 	candidates: [24]i32
@@ -213,8 +213,7 @@ draw_level2_supply_drop :: proc(drop: ^Level2_Supply_Drop, time_val: f32, label_
 		8,
 		rl.Color{235, 60, 60, 255},
 	)
-
-	// Suspension cords
+	// Draw the parachute strings
 	rl.DrawLineEx(rl.Vector2{chute_x - chute_w / 2 + 2, chute_y + 10}, rl.Vector2{pos.x - 8, pos.y}, 1.5, rl.Color{200, 210, 225, 200})
 	rl.DrawLineEx(rl.Vector2{chute_x - chute_w / 4, chute_y + 10}, rl.Vector2{pos.x - 4, pos.y}, 1.5, rl.Color{200, 210, 225, 200})
 	rl.DrawLineEx(rl.Vector2{chute_x + chute_w / 4, chute_y + 10}, rl.Vector2{pos.x + 4, pos.y}, 1.5, rl.Color{200, 210, 225, 200})

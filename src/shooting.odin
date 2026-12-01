@@ -17,7 +17,7 @@ Player_Bullet :: struct {
 	damage: i32,
 	active: bool,
 }
-
+// Spawns a player bullet 
 spawn_player_bullet :: proc(game: ^Game) {
 	for &bullet in game.player_bullets {
 		if bullet.active do continue
@@ -36,7 +36,7 @@ spawn_player_bullet :: proc(game: ^Game) {
 		return
 	}
 }
-
+// Updates the player bullets, moving them and checking for collisions with walls and enemies
 update_player_bullets :: proc(game: ^Game, campaign: ^Campaign_State, dt: f32) {
 	game.player.shoot_timer -= dt
 	if rl.IsKeyDown(.SPACE) && game.player.shoot_timer <= 0 && campaign.ammo > 0 {
@@ -85,14 +85,14 @@ update_player_bullets :: proc(game: ^Game, campaign: ^Campaign_State, dt: f32) {
 		}
 	}
 }
-
+// Draws the player bullets on the screen
 draw_player_bullets :: proc(game: ^Game) {
 	for bullet in game.player_bullets {
 		if !bullet.active do continue
 		rl.DrawCircleV(bullet.position, data.Player_Shooting.Radius, rl.Color{110, 220, 255, 255})
 	}
 }
-
+// Spawns an enemy bullet at the given position, moving towards the target position
 spawn_enemy_bullet :: proc(game: ^Game, position, target: rl.Vector2) {
 	direction := normalize(target - position)
 	if length(direction) <= 0.001 do return
@@ -108,14 +108,14 @@ spawn_enemy_bullet :: proc(game: ^Game, position, target: rl.Vector2) {
 		return
 	}
 }
-
+// Checks if a point is inside a rectangle
 point_in_rect :: proc(point: rl.Vector2, rect: rl.Rectangle) -> bool {
 	return point.x >= rect.x &&
 		point.x <= rect.x + rect.width &&
 		point.y >= rect.y &&
 		point.y <= rect.y + rect.height
 }
-
+// Checks if all enemies in a given column are eliminated (not alive)
 enemy_column_eliminated :: proc(game: ^Game, column: i32) -> bool {
 	found_enemy := false
 	for enemy in game.enemies {
@@ -125,7 +125,7 @@ enemy_column_eliminated :: proc(game: ^Game, column: i32) -> bool {
 	}
 	return found_enemy
 }
-
+// Checks if both enemies in a given row are eliminated (not alive)
 enemy_row_front_pair_eliminated :: proc(game: ^Game, row: i32) -> bool {
 	first_enemy_alive := false
 	second_enemy_alive := false
@@ -139,13 +139,14 @@ enemy_row_front_pair_eliminated :: proc(game: ^Game, row: i32) -> bool {
 	}
 	return !first_enemy_alive && !second_enemy_alive
 }
-
+// Checks if an enemy can fire based on its formation and the state of other enemies
 enemy_can_fire :: proc(game: ^Game, enemy: ^data.Enemy_Entity) -> bool {
 	if !enemy.beginner do return false
 
 	return enemy_row_front_pair_eliminated(game, enemy.formation_row)
 }
 
+// Updates the enemy bullets, moving them and checking for collisions with walls and the player
 update_enemy_bullets :: proc(game: ^Game, dt: f32) {
 	for &enemy in game.enemies {
 		if !enemy.alive || !enemy_can_fire(game, &enemy) do continue
@@ -156,7 +157,6 @@ update_enemy_bullets :: proc(game: ^Game, dt: f32) {
 			enemy.fire_timer = data.Enemy.Fire_Interval
 		}
 	}
-
 	for &bullet in game.enemy_bullets {
 		if !bullet.active do continue
 
@@ -190,7 +190,7 @@ update_enemy_bullets :: proc(game: ^Game, dt: f32) {
 		}
 	}
 }
-
+// Draws the enemy bullets on the screen
 draw_enemy_bullets :: proc(game: ^Game) {
 	for bullet in game.enemy_bullets {
 		if !bullet.active do continue

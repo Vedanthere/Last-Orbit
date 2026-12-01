@@ -11,6 +11,7 @@ Copilot| Debugged player movement, adding and working with vectors and direction
 | Copilot              | Added horizontal orbital laser across ground enemies, vehicles, and optional small alie                                                                                                                                                        |
 |Copilot | Created an animation in which the player exits spaceship.png and lands on the environment. The player character uses player.png, and the environment uses level-environment.png|
 |Copilot | Checkpoint is cleared, the player respawns there after dying. |
+| Copilot        | Platform collission resolution to prevent from walking through.                                                               |
 |Copilot | Player and an enemy are on the same platform, the enemy stops moving horizontally and shoots at the player| 
 |Copilot | The player cannot walk through enemies, preventing them from overlapping.|
 |Copilot | Debugged for creating a procedural generation for the walls (random placement).|

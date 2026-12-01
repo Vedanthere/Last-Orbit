@@ -40,8 +40,7 @@ fire_ground_player_bullet :: proc(
 	}
 	spawn_level2_particles(particles, rl.Vector2{spawn_x, spawn_y}, 5, rl.Color{100, 230, 255, 255}, 140)
 }
-
-// --- From src/level2.odin ---
+// Level 2 Mission Gameplay Loop
 show_level_two_animation :: proc(
 	campaign: ^Campaign_State,
 	spaceship_texture, player_texture, shooting_texture, environment_texture, alien_texture: rl.Texture2D,
@@ -94,8 +93,8 @@ show_level_two_animation :: proc(
 
 	// Camera2D System for dynamic smooth tracking
 	camera := rl.Camera2D{
-		offset   = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0},
-		target   = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0},
+		offset   = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0}, // Center of the screen
+		target   = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0}, 
 		rotation = 0.0,
 		zoom     = 1.0,
 	}
@@ -110,7 +109,7 @@ show_level_two_animation :: proc(
 		}
 
 		// Respawn only after death.
-		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
+		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 { // Respawn after death
 			player_pos = checkpoint_spawn
 			player_vel = rl.Vector2{0, 0}
 			intro_time = intro_duration
@@ -150,7 +149,7 @@ show_level_two_animation :: proc(
 						spawn_level2_particles(&particles, rl.Vector2{cur_ship_x + 32, cur_ship_y + 76}, 2, rl.Color{255, 160, 40, 220}, 75)
 						spawn_level2_particles(&particles, rl.Vector2{cur_ship_x + 76, cur_ship_y + 76}, 2, rl.Color{80, 220, 255, 220}, 75)
 					}
-				} else if !touchdown_done {
+				} else if !touchdown_done { // Trigger landing effects once spaceship has landed
 					touchdown_done = true
 					spawn_level2_particles(&particles, rl.Vector2{15 + 32, 440}, 22, rl.Color{180, 205, 230, 230}, 160)
 					spawn_level2_particles(&particles, rl.Vector2{15 + 76, 440}, 22, rl.Color{180, 205, 230, 230}, 160)
@@ -161,10 +160,7 @@ show_level_two_animation :: proc(
 				campaign.lives -= 1
 				campaign.life_lost = true
 			}
-
-		// -------------------------------------------------------------
 		// PLAYER UPDATE
-		// -------------------------------------------------------------
 		if campaign.health > 0 && !intro_active && !mission_complete {
 			previous_player_x := player_pos.x
 			move_dir: f32 = 0.0
@@ -196,7 +192,7 @@ show_level_two_animation :: proc(
 
 			// Cliff wall collision resolution: prevent walking through solid steps
 			for p in platforms {
-				if !p.is_pillar {
+				if !p.is_pillar { 
 					if player_pos.y + 24.0 > p.rect.y && player_pos.y - 20.0 < p.rect.y + p.rect.height {
 						if old_x + 16.0 <= p.rect.x && player_pos.x + 16.0 >= p.rect.x {
 							player_pos.x = p.rect.x - 16.0
@@ -207,7 +203,6 @@ show_level_two_animation :: proc(
 					}
 				}
 			}
-
 			// Security Barrier: Player cannot pass into Sector 2 until Disc lights are ON!
 			barrier_x := level_data.checkpoint_pos.x + 115.0
 			if !disc_activated && player_pos.x > barrier_x {
@@ -328,9 +323,7 @@ show_level_two_animation :: proc(
 				}
 			}
 
-			// -------------------------------------------------------------
 			// CHECKPOINT DISC INTERACTION: LIGHTS TURN ON!
-			// -------------------------------------------------------------
 			if !disc_activated && level2_previous_checkpoint_clear(enemies) {
 				disc_trigger := rl.Rectangle{level_data.checkpoint_pos.x - 35, level_data.checkpoint_pos.y - 32, 70, 95}
 				player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
@@ -354,7 +347,6 @@ show_level_two_animation :: proc(
 					}
 				}
 			}
-
 			// Final Extraction Checkpoint at far right (x >= extraction_pos.x - 30)
 			extract_trigger_x := level_data.extraction_pos.x - 30.0
 			if player_pos.x >= extract_trigger_x && level2_all_enemies_eliminated(enemies) && !mission_complete {
@@ -385,9 +377,6 @@ show_level_two_animation :: proc(
 			mission_complete_timer += dt
 		}
 
-		// -------------------------------------------------------------
-		// DYNAMIC CAMERA TRACKING (CAMERA MOMENTS)
-		// -------------------------------------------------------------
 		// Soft look-ahead in facing direction:
 		cam_target_x := player_pos.x + (player_facing_left ? -80.0 : 80.0)
 		cam_target_x = clamp(cam_target_x, f32(SCREEN_W) / 2.0, LEVEL2_WORLD_WIDTH - f32(SCREEN_W) / 2.0)
@@ -404,9 +393,7 @@ show_level_two_animation :: proc(
 			if floating_text.life_time <= 0 do floating_text.active = false
 		}
 
-		// -------------------------------------------------------------
 		// ENEMIES UPDATE (12 Walkable Aliens)
-		// -------------------------------------------------------------
 		if !intro_active && !mission_complete {
 			for &e in enemies {
 				if !e.alive do continue
@@ -487,9 +474,7 @@ show_level_two_animation :: proc(
 			}
 		}
 
-		// -------------------------------------------------------------
 		// BULLETS UPDATE & COLLISIONS
-		// -------------------------------------------------------------
 		if !intro_active && !mission_complete {
 			for &b in bullets {
 			if !b.active do continue
@@ -568,16 +553,12 @@ show_level_two_animation :: proc(
 		}
 		} // end if !is_paused
 
-		// -------------------------------------------------------------
 		// DRAWING PHASE
-		// -------------------------------------------------------------
 		rl.BeginDrawing()
 
 		draw_ground_level_backdrop(camera.target.x, total_time)
 
-		// =============================================================
 		// 2D CAMERA MODE: All World Entities Scroll Smoothly to Right
-		// =============================================================
 		rl.BeginMode2D(camera)
 
 		// 5. Stepped Platforms & Pillars (covering all 2550px)
@@ -604,14 +585,14 @@ show_level_two_animation :: proc(
 		draw_level2_energy_barrier(level_data.checkpoint_pos.x + 125, total_time, disc_activated)
 		draw_level2_direction_sign(level_data.checkpoint_pos.x + 45, level_data.checkpoint_pos.y - 87, disc_activated)
 
-		// 10. Final Extraction Outpost Beacon (Far right)
+		// 10. Final Extraction  (Far right)
 		draw_level2_extraction_beacon(level_data.extraction_pos.x, level_data.extraction_pos.y, total_time)
 
 		// 11. Supply Drops (Sector 1 & Sector 2)
 		draw_level2_supply_drop(&supply_drops[0], total_time, 2)
 		draw_level2_supply_drop(&supply_drops[1], total_time, 3)
 
-		// 12. Walkable Alien Enemies ("walkable-alien.png")
+		// 12. Walkable Alien Enemies 
 		for e in enemies {
 			if !e.alive do continue
 
@@ -695,9 +676,7 @@ show_level_two_animation :: proc(
 
 		rl.EndMode2D()
 
-		// =============================================================
 		// SCREEN SPACE HUD & OVERLAYS
-		// =============================================================
 		draw_campaign_hud(campaign, show_disc = true, disc_activated = disc_activated)
 
 		// Intro Banner
@@ -720,7 +699,7 @@ show_level_two_animation :: proc(
 	}
 }
 
-// --- From src/level3.odin ---
+// Level 3 Animation
 show_level_three_animation :: proc(
 	campaign: ^Campaign_State,
 	spaceship_texture, player_texture, shooting_texture, environment_texture, alien_texture, vehicle_enemies_texture: rl.Texture2D,
@@ -748,10 +727,10 @@ show_level_three_animation :: proc(
 	shoot_sprite_timer: f32 = 0
 	shoot_cooldown: f32 = 0
 
-	laser_flash_timer: f32 = 0.0
+	laser_flash_timer: f32 = 0.0 
 	laser_beam_y: f32 = 0.0
 
-	disc_activated := false
+	disc_activated := false 
 	shop_open := false
 	shop_message := ""
 	mission_complete := false
@@ -943,7 +922,7 @@ show_level_three_animation :: proc(
 				spawn_level2_particles(&particles, rl.Vector2{spawn_x, spawn_y}, 5, rl.Color{100, 230, 255, 255}, 140)
 			}
 
-			// ORBITAL LASER: KEY "L"
+			// LASER: KEY "L"
 			if rl.IsKeyPressed(.L) {
 				fire_orbital_laser_ground(
 					campaign,
@@ -1014,7 +993,7 @@ show_level_three_animation :: proc(
 				}
 			}
 
-			// Victory Check
+			// Win Check
 			all_vehicles_cleared := true
 			for v in vehicles do if v.alive do all_vehicles_cleared = false
 			all_aliens_cleared := true
@@ -1062,7 +1041,7 @@ show_level_three_animation :: proc(
 			if floating_text.life_time <= 0 do floating_text.active = false
 		}
 
-		// VEHICLES UPDATE (from vehicle.odin)
+		// VEHICLES UPDATE
 		if !shop_open {
 			update_vehicle_enemies(&vehicles, &bullets, &particles, player_pos, camera.target.x, dt)
 		}
@@ -1188,7 +1167,7 @@ show_level_three_animation :: proc(
 					}
 				}
 			} else {
-				// Enemy/Vehicle bullet vs Player
+				// Player bullet vs Vehicle
 				if campaign.health > 0 {
 					player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
 					if rl.CheckCollisionCircleRec(b.position, 6.0, player_rect) {
@@ -1284,24 +1263,6 @@ show_level_three_animation :: proc(
 			draw_level_shop_overlay(campaign, "ORBITAL SHOP", "Spend score safely at the checkpoint", shop_message)
 		}
 
-		// // LEVEL 3 INTRO BANNER
-		// if intro_time < intro_duration {
-		// 	alpha_f := math.min(1.0, (intro_duration - intro_time) * 1.5)
-		// 	banner_alpha := u8(alpha_f * 240.0)
-
-		// 	rl.DrawRectangle(0, 180, SCREEN_W, 140, rl.Color{10, 15, 28, banner_alpha})
-		// 	rl.DrawRectangleLines(0, 180, SCREEN_W, 140, rl.Color{255, 165, 45, banner_alpha})
-
-		// 	lvl3_title :: "LEVEL 3: ORBITAL SIEGE"
-		// 	rl.DrawText(lvl3_title, (SCREEN_W - rl.MeasureText(lvl3_title, 34)) / 2, 200, 34, rl.Color{255, 215, 60, banner_alpha})
-
-		// 	lvl3_sub :: "Alien Gunships Descending! Destroy All Vehicles & Ground Forces!"
-		// 	rl.DrawText(lvl3_sub, (SCREEN_W - rl.MeasureText(lvl3_sub, 18)) / 2, 245, 18, rl.Color{210, 230, 255, banner_alpha})
-
-		// 	lvl3_hint :: "Collect the [L] Laser Drop and press [L] to vaporize enemies in a straight line!"
-		// 	rl.DrawText(lvl3_hint, (SCREEN_W - rl.MeasureText(lvl3_hint, 15)) / 2, 280, 15, rl.Color{255, 230, 120, banner_alpha})
-		// }
-
 		// Game Over Screen
 		draw_mission_failed_overlay(campaign)
 		if is_paused do draw_pause_screen(&is_paused)
@@ -1310,7 +1271,7 @@ show_level_three_animation :: proc(
 	}
 }
 
-// --- From src/level4.odin ---
+// Level 4 Animation
 show_level_four_animation :: proc(
 	campaign: ^Campaign_State,
 	spaceship_texture, player_texture, shooting_texture, environment_texture, alien_texture: rl.Texture2D,
@@ -1647,9 +1608,7 @@ show_level_four_animation :: proc(
 			}
 		}
 
-		// -------------------------------------------------------------
 		// SPACESHIP BOARDED & TAKEOFF ESCAPE SEQUENCE
-		// -------------------------------------------------------------
 		if spaceship_boarded {
 			spaceship_takeoff_timer += dt
 			if spaceship_takeoff_timer > 0.8 {
@@ -1705,9 +1664,7 @@ show_level_four_animation :: proc(
 			update_vehicle_enemies(&vehicles, &bullets, &particles, player_pos, camera.target.x, dt)
 		}
 
-		// -------------------------------------------------------------
-		// SMALL ALIENS AI: HUNT & PURSUE PLAYER DOWN THE CLIFFS
-		// -------------------------------------------------------------
+		// SMALL ALIENS 
 		if !shop_open {
 			for &sa in small_aliens {
 			if !sa.alive do continue
@@ -1774,10 +1731,7 @@ show_level_four_animation :: proc(
 			}
 		}
 		}
-
-		// -------------------------------------------------------------
-		// CLIFF ALIENS UPDATE & ANGLED SNIPING
-		// -------------------------------------------------------------
+		// CLIFF ALIENS UPDATE & ANGLED SNIPING (upwards and downwards)
 		if !shop_open {
 			for &e in enemies {
 			if !e.alive do continue
@@ -1799,7 +1753,7 @@ show_level_four_animation :: proc(
 				}
 			}
 
-			// Angled cliff shooting AI
+			// Angled cliff shooting 
 			in_view := math.abs(e.position.x - camera.target.x) <= f32(SCREEN_W) / 2.0 + 50.0
 			if in_view && campaign.health > 0 && !spaceship_boarded {
 				e.fire_timer -= dt
@@ -1829,9 +1783,7 @@ show_level_four_animation :: proc(
 		}
 		}
 
-		// -------------------------------------------------------------
 		// BULLETS UPDATE & MULTI-TARGET HIT RESOLUTION
-		// -------------------------------------------------------------
 		for &b in bullets {
 			if !b.active do continue
 			b.position += b.velocity * dt
@@ -1877,7 +1829,6 @@ show_level_four_animation :: proc(
 				}
 				if !b.active do continue
 
-				// vs Small Aliens
 				for &sa in small_aliens {
 					if !sa.alive do continue
 					sa_rect := rl.Rectangle{sa.position.x - 16, sa.position.y - 16, 32, 32}
@@ -1895,8 +1846,6 @@ show_level_four_animation :: proc(
 					}
 				}
 				if !b.active do continue
-
-				// vs Vehicle Aliens
 				for &v in vehicles {
 					if !v.alive do continue
 					v_rect := rl.Rectangle{v.position.x - 36, v.position.y - 28, 72, 56}
@@ -1937,9 +1886,7 @@ show_level_four_animation :: proc(
 			if p.life_time >= p.max_life do p.active = false
 		}
 
-		// =============================================================
 		// RENDERING
-		// =============================================================
 		} // end if !is_paused
 
 		rl.BeginDrawing()
@@ -1964,7 +1911,7 @@ show_level_four_animation :: proc(
 		)
 		rl.DrawText("SHOP [E]", i32(map_data.shop_pos.x - 38), i32(map_data.shop_pos.y - 82), 16, rl.Color{100, 255, 220, 255})
 
-		// Draw Stationed Cliff Aliens
+		// Draw Stationed Cliff 
 		for e in enemies {
 			if !e.alive do continue
 			wobble_y := f32(math.sin(f64(e.walk_anim))) * 2.0
@@ -1984,7 +1931,7 @@ show_level_four_animation :: proc(
 
 		draw_vehicle_enemies(vehicles[:], vehicle_enemies_texture)
 
-		// Draw Small Swarming Aliens
+		// Draw Small Swarming 
 		for sa in small_aliens {
 			if !sa.alive do continue
 			sa_source := rl.Rectangle{0, 0, f32(alien_texture.width), f32(alien_texture.height)}
@@ -1999,7 +1946,7 @@ show_level_four_animation :: proc(
 		ship_rect := rl.Rectangle{spaceship_pos.x, spaceship_pos.y, 86, 86}
 		rl.DrawTexturePro(spaceship_texture, ship_source, ship_rect, rl.Vector2{43, 43}, 0, rl.WHITE)
 
-		// Spaceship landing gear & beacon
+		// Spaceship landing gear 
 		if !spaceship_boarded {
 			beacon_pulse := u8(180 + i32(math.sin(f64(total_time * 6.0)) * 60.0))
 			rl.DrawCircleLines(i32(spaceship_pos.x), i32(spaceship_pos.y), 50, rl.Color{80, 255, 180, beacon_pulse})
@@ -2069,10 +2016,7 @@ show_level_four_animation :: proc(
 	}
 }
 
-// --- From src/level4_boss.odin ---
-// =========================================================================
-// LEVEL 5: OPEN SPACE — SUBWAY SURFER LANES, FINAL BOSS, SANCTUARY PLANET
-// =========================================================================
+// LEVEL 5: OPEN SPACE —  FINAL BOSS, PLANET
 
 LEVEL5_WORLD_WIDTH  :: f32(5600.0)
 LEVEL5_WORLD_HEIGHT :: f32(700.0)
@@ -2080,6 +2024,7 @@ LEVEL5_PLANET_POS   :: rl.Vector2{5100.0, 350.0}
 LEVEL5_BOSS_SPAWN   :: rl.Vector2{4350.0, 350.0}
 LEVEL5_PLAYER_START :: rl.Vector2{250.0, 350.0}
 LEVEL5_BOSS_MAX_HP  :: i32(500)
+LEVEL5_EMPTY_FUEL_THRUST_SCALE :: f32(0.8)
 ensure_level5_fuel :: proc(campaign: ^Campaign_State) {
 	if campaign.fuel <= 0 do campaign.fuel = 100.0
 }
@@ -2154,10 +2099,7 @@ Level5_Particle :: struct {
 	active:    bool,
 }
 
-// -------------------------------------------------------------------------
 // Helpers
-// -------------------------------------------------------------------------
-
 spawn_l5_particles :: proc(
 	particles: ^[256]Level5_Particle,
 	pos: rl.Vector2,
@@ -2252,9 +2194,7 @@ update_l5_bullets :: proc(bullets: ^[128]Level5_Bullet, dt: f32) {
 	}
 }
 
-// =========================================================================
 // MAIN LEVEL 5 ENTRY POINT
-// =========================================================================
 
 show_level_five_animation :: proc(
 	campaign: ^Campaign_State,
@@ -2264,7 +2204,7 @@ show_level_five_animation :: proc(
 ) {
 	ensure_level5_fuel(campaign)
 
-	// --- State ---
+	// State 
 	player_pos      := LEVEL5_PLAYER_START
 	player_vel      := rl.Vector2{0, 0}
 	player_radius   := f32(24.0)
@@ -2317,7 +2257,7 @@ show_level_five_animation :: proc(
 		}
 		if is_paused do dt = 0
 
-		// --- ESC exits ---
+		// ESC exits
 		if rl.IsKeyPressed(.ESCAPE) do return
 
 		// --- Respawn ---
@@ -2331,7 +2271,7 @@ show_level_five_animation :: proc(
 			}
 		}
 
-		// --- Victory screen ---
+		// Win screen 
 		if victory {
 			victory_timer += dt
 			rl.BeginDrawing()
@@ -2361,18 +2301,10 @@ show_level_five_animation :: proc(
 
 			move_len := math.sqrt(move.x*move.x + move.y*move.y)
 			if move_len > 0.001 {
+				move.x /= move_len
+				move.y /= move_len
 				if campaign.fuel > 0 {
-					move.x /= move_len
-					move.y /= move_len
 					campaign.fuel = math.max(campaign.fuel - 22.0 * dt, 0.0)
-				} else {
-					move.x = 0
-					move_len = math.abs(move.y)
-					if move_len > 0.001 {
-						move.y /= move_len
-					} else {
-						move.y = 0
-					}
 				}
 			}
 
@@ -2405,6 +2337,10 @@ show_level_five_animation :: proc(
 				}
 			}
 
+			if campaign.fuel <= 0 {
+				thrust_scale *= LEVEL5_EMPTY_FUEL_THRUST_SCALE
+			}
+
 			player_vel += move * PLAYER_SPEED * thrust_scale * dt * 8.0
 			player_vel *= vel_damping
 			player_pos += player_vel * dt
@@ -2432,7 +2368,7 @@ show_level_five_animation :: proc(
 				)
 			}
 
-			// ORBITAL LASER: KEY "L"
+			// LASER: KEY "L"
 			if rl.IsKeyPressed(.L) && campaign.lasers > 0 {
 				campaign.lasers -= 1
 				laser_flash_timer = 0.4
@@ -2716,9 +2652,7 @@ show_level_five_animation :: proc(
 		smoke_player.moving = math.sqrt(player_vel.x*player_vel.x + player_vel.y*player_vel.y) > 8.0
 		update_smoke(&smoke_effect, &smoke_player, dt)
 
-		// -------------------------------------------------------------------------
 		// DRAW
-		// -------------------------------------------------------------------------
 		} // end if !is_paused
 
 		rl.BeginDrawing()
@@ -2782,7 +2716,6 @@ show_level_five_animation :: proc(
 				)
 			}
 		}
-
 
 		// Particles (screen-space)
 		for pi in 0 ..< 256 {
