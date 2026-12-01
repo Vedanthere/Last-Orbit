@@ -1,0 +1,2861 @@
+package main
+
+import "core:fmt"
+import "core:math"
+import "core:strings"
+import "../data"
+import rl "vendor:raylib"
+
+// Shared ground-level player bullet firing (Levels 2, 3, 4)
+fire_ground_player_bullet :: proc(
+	campaign: ^Campaign_State,
+	player_pos: rl.Vector2,
+	player_facing_left: bool,
+	bullets: []Level2_Bullet,
+	particles: ^[128]Level2_Particle,
+	shoot_cooldown: ^f32,
+	shoot_sprite_timer: ^f32,
+) {
+	campaign.ammo -= 1
+	shoot_cooldown^ = 0.2
+	shoot_sprite_timer^ = 0.18
+	play_shot_sound()
+
+	spawn_x := player_pos.x + (player_facing_left ? -28.0 : 28.0)
+	spawn_y := player_pos.y - 3.0
+	bullet_speed: f32 = player_facing_left ? -650.0 : 650.0
+
+	for &b in bullets {
+		if !b.active {
+			b = Level2_Bullet{
+				position  = rl.Vector2{spawn_x, spawn_y},
+				velocity  = rl.Vector2{bullet_speed, 0},
+				damage    = 10,
+				is_enemy  = false,
+				active    = true,
+				life_time = 0,
+			}
+			break
+		}
+	}
+	spawn_level2_particles(particles, rl.Vector2{spawn_x, spawn_y}, 5, rl.Color{100, 230, 255, 255}, 140)
+}
+
+// --- From src/level2.odin ---
+show_level_two_animation :: proc(
+	campaign: ^Campaign_State,
+	spaceship_texture, player_texture, shooting_texture, environment_texture, alien_texture: rl.Texture2D,
+	vehicle_enemies_texture: rl.Texture2D = rl.Texture2D{},
+) {
+	veh_tex := vehicle_enemies_texture.id != 0 ? vehicle_enemies_texture : load_texture_asset("vehicle-enemies.png")
+	level_data := load_level2_map()
+	platforms := level_data.platforms
+	crates := create_level2_crates()
+
+	// Generate two drops on distinct non-pillar platforms.
+	supply_drops := create_level2_supply_drops(platforms[:])
+
+	// 12 Walkable Alien Enemies initialized from level2.txt
+	enemies := level_data.enemies
+
+	// Player State initialized from P in level2.txt
+	player_pos := level_data.player_spawn
+	checkpoint_spawn := player_pos
+	player_vel := rl.Vector2{0, 0}
+	player_facing_left := false
+	player_is_grounded := false
+	player_hit_flash: f32 = 0
+
+	shoot_sprite_timer: f32 = 0
+	shoot_cooldown: f32 = 0
+
+	// Checkpoint Disc State: LIGHTS OFF initially!
+	disc_activated := false
+	disc_turn_on_timer: f32 = 0.0
+
+	// Final Mission State
+	mission_complete := false
+	mission_complete_timer: f32 = 0.0
+	laser_flash_timer: f32 = 0.0
+
+	// Bullets & Particles & Floating Text
+	bullets: [64]Level2_Bullet
+	particles: [128]Level2_Particle
+	floating_text: Level2_Floating_Text
+
+	total_time: f32 = 0.0
+	intro_time: f32 = 0.0
+	ship_landing_duration :: f32(2.4)
+	player_exit_duration :: f32(1.8)
+	intro_duration :: f32(4.2)
+	touchdown_done := false
+	player_jump_landed := false
+	is_paused := false
+
+	// Camera2D System for dynamic smooth tracking
+	camera := rl.Camera2D{
+		offset   = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0},
+		target   = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0},
+		rotation = 0.0,
+		zoom     = 1.0,
+	}
+
+	// Main Game Loop
+	for !rl.WindowShouldClose() {
+		dt := rl.GetFrameTime()
+		if dt > 0.05 do dt = 0.05
+
+		if rl.IsKeyPressed(.P) && campaign.health > 0 {
+			is_paused = !is_paused
+		}
+
+		// Respawn only after death.
+		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
+			player_pos = checkpoint_spawn
+			player_vel = rl.Vector2{0, 0}
+			intro_time = intro_duration
+			touchdown_done = true
+			player_jump_landed = true
+			is_paused = false
+			mission_complete = false
+			mission_complete_timer = 0
+			campaign.health = 100
+			campaign.life_lost = false
+			for &b in bullets {
+				b.active = false
+			}
+		}
+
+		if rl.IsKeyPressed(.ESCAPE) {
+			return
+		}
+
+		intro_active := intro_time < intro_duration
+		ship_landed := intro_time >= ship_landing_duration
+
+		if !is_paused {
+			total_time += dt
+			intro_time = math.min(intro_time + dt, intro_duration)
+			intro_active = intro_time < intro_duration
+			ship_landed = intro_time >= ship_landing_duration
+
+			// Intro animation effects: spaceship descent exhaust and touchdown
+			if intro_active {
+				if !ship_landed {
+					ship_progress := intro_time / ship_landing_duration
+					ship_smooth := ship_progress * ship_progress * (3.0 - 2.0 * ship_progress)
+					cur_ship_x := -40.0 + (15.0 - (-40.0)) * ship_smooth
+					cur_ship_y := -100.0 + (365.0 - (-100.0)) * ship_smooth
+					if int(total_time * 60) % 2 == 0 {
+						spawn_level2_particles(&particles, rl.Vector2{cur_ship_x + 32, cur_ship_y + 76}, 2, rl.Color{255, 160, 40, 220}, 75)
+						spawn_level2_particles(&particles, rl.Vector2{cur_ship_x + 76, cur_ship_y + 76}, 2, rl.Color{80, 220, 255, 220}, 75)
+					}
+				} else if !touchdown_done {
+					touchdown_done = true
+					spawn_level2_particles(&particles, rl.Vector2{15 + 32, 440}, 22, rl.Color{180, 205, 230, 230}, 160)
+					spawn_level2_particles(&particles, rl.Vector2{15 + 76, 440}, 22, rl.Color{180, 205, 230, 230}, 160)
+				}
+			}
+
+			if campaign.health <= 0 && !campaign.life_lost {
+				campaign.lives -= 1
+				campaign.life_lost = true
+			}
+
+		// -------------------------------------------------------------
+		// PLAYER UPDATE
+		// -------------------------------------------------------------
+		if campaign.health > 0 && !intro_active && !mission_complete {
+			previous_player_x := player_pos.x
+			move_dir: f32 = 0.0
+			if rl.IsKeyDown(.A) || rl.IsKeyDown(.LEFT) {
+				move_dir -= 1.0
+			}
+			if rl.IsKeyDown(.D) || rl.IsKeyDown(.RIGHT) {
+				move_dir += 1.0
+			}
+
+			if rl.IsKeyPressed(.A) || rl.IsKeyPressed(.LEFT) {
+				player_facing_left = true
+			}
+			if rl.IsKeyPressed(.D) || rl.IsKeyPressed(.RIGHT) {
+				player_facing_left = false
+			}
+
+			if move_dir != 0.0 && campaign.fuel > 0 {
+				if (rl.IsKeyPressed(.A) || rl.IsKeyPressed(.D) ||
+					rl.IsKeyPressed(.LEFT) || rl.IsKeyPressed(.RIGHT)) {
+					campaign.fuel = math.max(campaign.fuel - 1.0, 0.0)
+				}
+				player_facing_left = move_dir < 0.0
+			}
+
+			walk_speed: f32 = 240.0
+			old_x := player_pos.x
+			player_pos.x += move_dir * walk_speed * dt
+
+			// Cliff wall collision resolution: prevent walking through solid steps
+			for p in platforms {
+				if !p.is_pillar {
+					if player_pos.y + 24.0 > p.rect.y && player_pos.y - 20.0 < p.rect.y + p.rect.height {
+						if old_x + 16.0 <= p.rect.x && player_pos.x + 16.0 >= p.rect.x {
+							player_pos.x = p.rect.x - 16.0
+						}
+						if old_x - 16.0 >= p.rect.x + p.rect.width && player_pos.x - 16.0 <= p.rect.x + p.rect.width {
+							player_pos.x = p.rect.x + p.rect.width + 16.0
+						}
+					}
+				}
+			}
+
+			// Security Barrier: Player cannot pass into Sector 2 until Disc lights are ON!
+			barrier_x := level_data.checkpoint_pos.x + 115.0
+			if !disc_activated && player_pos.x > barrier_x {
+				player_pos.x = barrier_x
+			}
+
+			// Jumping & Jetpack
+			if (rl.IsKeyPressed(.W) || rl.IsKeyPressed(.UP)) && player_is_grounded {
+				player_vel.y = -490.0
+				player_is_grounded = false
+				spawn_level2_particles(&particles, player_pos + rl.Vector2{0, 26}, 6, rl.Color{100, 200, 255, 220}, 120)
+			} else if (rl.IsKeyDown(.W) || rl.IsKeyDown(.UP)) && !player_is_grounded && campaign.fuel > 0 {
+				player_vel.y -= 750.0 * dt
+				if player_vel.y < -300.0 do player_vel.y = -300.0
+				campaign.fuel -= 22.0 * dt
+				if campaign.fuel < 0 do campaign.fuel = 0
+
+				if int(total_time * 60) % 2 == 0 {
+					spawn_level2_particles(&particles, player_pos + rl.Vector2{player_facing_left ? 12 : -12, 22}, 2, rl.Color{255, 170, 50, 230}, 70)
+				}
+			}
+
+			// Gravity
+			player_vel.y += 980.0 * dt
+			player_half_width :: f32(18.0)
+			player_half_height :: f32(28.0)
+			minimum_landing_width :: f32(8.0)
+			was_grounded := player_is_grounded
+			old_bottom := player_pos.y + 28.0
+			player_pos.y += player_vel.y * dt
+
+			// Platform landing collision detection
+			player_is_grounded = false
+			player_left := player_pos.x - player_half_width
+			player_right := player_pos.x + player_half_width
+			new_bottom := player_pos.y + player_half_height
+
+			best_landing_y := f32(9999.0)
+			for p in platforms {
+				support_left := math.max(player_left, p.rect.x)
+				support_right := math.min(player_right, p.rect.x + p.rect.width)
+				support_width := math.max(0.0, support_right - support_left)
+				standing_on_platform := player_left >= p.rect.x &&
+					player_right <= p.rect.x + p.rect.width
+				falling_onto_platform := !was_grounded && support_width >= minimum_landing_width
+
+				if standing_on_platform || falling_onto_platform {
+					if old_bottom <= p.rect.y + 22.0 && new_bottom >= p.rect.y - 2.0 && player_vel.y >= 0 {
+						if p.rect.y < best_landing_y {
+							best_landing_y = p.rect.y
+						}
+					}
+				}
+			}
+
+			if best_landing_y < 9000.0 {
+				player_pos.y = best_landing_y - player_half_height
+				player_vel.y = 0
+				player_is_grounded = true
+			}
+
+			// Failsafe bottom boundary
+			if player_pos.y > 540.0 - 28.0 {
+				player_pos.y = 540.0 - 28.0
+				player_vel.y = 0
+				player_is_grounded = true
+			}
+
+			// World boundaries
+			player_pos.x = clamp(player_pos.x, 24.0, LEVEL2_WORLD_WIDTH - 24.0)
+
+			// Keep the player from moving through enemies.
+			if player_vel.y >= 0 {
+				for enemy in enemies {
+					if enemy.alive && level2_player_enemy_overlap(player_pos, enemy.position) {
+						player_pos.x = previous_player_x
+						break
+					}
+				}
+			}
+
+			// Timers
+			shoot_sprite_timer = math.max(shoot_sprite_timer - dt, 0.0)
+			shoot_cooldown = math.max(shoot_cooldown - dt, 0.0)
+			player_hit_flash = math.max(player_hit_flash - dt, 0.0)
+
+			// Shooting action: SPACE or Left Click
+			if (rl.IsKeyDown(.SPACE) || rl.IsMouseButtonDown(.LEFT)) && shoot_cooldown <= 0 && campaign.ammo > 0 {
+				fire_ground_player_bullet(campaign, player_pos, player_facing_left, bullets[:], &particles, &shoot_cooldown, &shoot_sprite_timer)
+			}
+
+			// Check Supply Drops Collection
+			for &drop in supply_drops {
+				if !drop.collected {
+					crate_rect := rl.Rectangle{drop.position.x - 16, drop.position.y, 32, 32}
+					player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
+					on_drop_platform := player_on_drop_platform(
+						player_pos,
+						player_is_grounded,
+						platforms[:],
+						drop.position.x,
+						drop.position.y + 28.0,
+					)
+					if on_drop_platform && rl.CheckCollisionRecs(crate_rect, player_rect) {
+						reward_text, _, collected := collect_supply_drop(campaign, &drop)
+						if !collected do continue
+
+						floating_text = Level2_Floating_Text{
+							text      = reward_text,
+							position  = drop.position + rl.Vector2{-75, -20},
+							color     = rl.Color{60, 240, 255, 255},
+							life_time = 1.8,
+							active    = true,
+						}
+
+						spawn_level2_particles(&particles, drop.position + rl.Vector2{0, 14}, 24, rl.Color{80, 220, 255, 255}, 180)
+					}
+				}
+			}
+
+			// -------------------------------------------------------------
+			// CHECKPOINT DISC INTERACTION: LIGHTS TURN ON!
+			// -------------------------------------------------------------
+			if !disc_activated && level2_previous_checkpoint_clear(enemies) {
+				disc_trigger := rl.Rectangle{level_data.checkpoint_pos.x - 35, level_data.checkpoint_pos.y - 32, 70, 95}
+				player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
+				if rl.CheckCollisionRecs(disc_trigger, player_rect) {
+					activate_checkpoint(
+						&disc_activated,
+						&checkpoint_spawn,
+						rl.Vector2{level_data.checkpoint_pos.x, level_data.checkpoint_pos.y + 30.0},
+						&particles,
+					)
+					disc_turn_on_timer = 0.0
+					// Energy burst when disc lights power on!
+					spawn_level2_particles(&particles, level_data.checkpoint_pos, 45, rl.Color{55, 255, 215, 255}, 240)
+
+					floating_text = Level2_Floating_Text{
+						text      = "DISC LIGHTS ON! SECTOR 2 UNLOCKED!",
+						position  = rl.Vector2{level_data.checkpoint_pos.x - 115, level_data.checkpoint_pos.y - 62},
+						color     = rl.Color{65, 255, 200, 255},
+						life_time = 2.5,
+						active    = true,
+					}
+				}
+			}
+
+			// Final Extraction Checkpoint at far right (x >= extraction_pos.x - 30)
+			extract_trigger_x := level_data.extraction_pos.x - 30.0
+			if player_pos.x >= extract_trigger_x && level2_all_enemies_eliminated(enemies) && !mission_complete {
+				spawn_level2_particles(&particles, level_data.extraction_pos, 50, rl.Color{80, 255, 160, 255}, 260)
+				next_campaign := campaign_state_for_next_level(campaign^)
+				show_level_three_animation(
+					&next_campaign,
+					spaceship_texture,
+					player_texture,
+					shooting_texture,
+					environment_texture,
+					alien_texture,
+					veh_tex,
+				)
+				return
+			} else if player_pos.x >= extract_trigger_x && !level2_all_enemies_eliminated(enemies) {
+				floating_text = Level2_Floating_Text{
+					text      = "GATE LOCKED: ELIMINATE REMAINING ENEMIES",
+					position  = rl.Vector2{player_pos.x - 170, player_pos.y - 70},
+					color     = rl.Color{255, 100, 110, 255},
+					life_time = 1.5,
+					active    = true,
+				}
+			}
+		}
+
+		if mission_complete {
+			mission_complete_timer += dt
+		}
+
+		// -------------------------------------------------------------
+		// DYNAMIC CAMERA TRACKING (CAMERA MOMENTS)
+		// -------------------------------------------------------------
+		// Soft look-ahead in facing direction:
+		cam_target_x := player_pos.x + (player_facing_left ? -80.0 : 80.0)
+		cam_target_x = clamp(cam_target_x, f32(SCREEN_W) / 2.0, LEVEL2_WORLD_WIDTH - f32(SCREEN_W) / 2.0)
+		camera.target.x += (cam_target_x - camera.target.x) * 5.0 * dt
+		camera.target.y = f32(SCREEN_H) / 2.0
+
+		// Supply drop vertical descent
+		update_supply_drops(supply_drops[:], dt)
+
+		// Floating text update
+		if floating_text.active {
+			floating_text.position.y -= 25.0 * dt
+			floating_text.life_time -= dt
+			if floating_text.life_time <= 0 do floating_text.active = false
+		}
+
+		// -------------------------------------------------------------
+		// ENEMIES UPDATE (12 Walkable Aliens)
+		// -------------------------------------------------------------
+		if !intro_active && !mission_complete {
+			for &e in enemies {
+				if !e.alive do continue
+
+			e.hit_flash = math.max(e.hit_flash - dt, 0.0)
+			e.walk_anim += dt * 6.0
+			previous_enemy_pos := e.position
+
+			player_on_same_platform := level2_enemy_on_player_platform(
+				player_pos,
+				e.position,
+				player_is_grounded,
+				platforms[:],
+			)
+
+			// Stop patrolling when the player is on the same platform.
+			if !player_on_same_platform {
+				move_step := e.speed * dt
+				if e.facing_left {
+					e.position.x -= move_step
+					if e.position.x <= e.patrol_min_x {
+						e.position.x = e.patrol_min_x
+						e.facing_left = false
+					}
+				} else {
+					e.position.x += move_step
+					if e.position.x >= e.patrol_max_x {
+						e.position.x = e.patrol_max_x
+						e.facing_left = true
+					}
+				}
+			}
+
+			// Keep enemies from moving through the player.
+			if level2_player_enemy_overlap(player_pos, e.position) {
+				e.position = previous_enemy_pos
+			}
+
+			// Alien Shooting AI
+			same_camera_screen := math.abs(player_pos.x - camera.target.x) <= f32(SCREEN_W) / 2.0 &&
+				math.abs(e.position.x - camera.target.x) <= f32(SCREEN_W) / 2.0
+			previous_checkpoint_clear := disc_activated || e.position.x < LEVEL2_SECTOR2_START_X
+			if same_camera_screen && previous_checkpoint_clear {
+				fire_interval := e.fire_interval
+				if player_on_same_platform {
+					fire_interval = 0.6
+					if e.fire_timer > fire_interval do e.fire_timer = fire_interval
+				}
+				e.fire_timer -= dt
+				if e.fire_timer <= 0.0 {
+					e.fire_timer = fire_interval
+					play_shot_sound()
+
+					bullet_dir: f32 = e.facing_left ? -1.0 : 1.0
+					if player_on_same_platform || math.abs(player_pos.x - e.position.x) < 550.0 {
+						bullet_dir = player_pos.x < e.position.x ? -1.0 : 1.0
+						e.facing_left = bullet_dir < 0.0
+					}
+
+					bullet_spawn := e.position + rl.Vector2{bullet_dir * 22.0, -4.0}
+					for &b in bullets {
+						if !b.active {
+							b = Level2_Bullet{
+								position  = bullet_spawn,
+								velocity  = rl.Vector2{bullet_dir * 320.0, 0},
+								damage    = 10,
+								is_enemy  = true,
+								active    = true,
+								life_time = 0,
+							}
+							break
+						}
+					}
+
+					spawn_level2_particles(&particles, bullet_spawn, 4, rl.Color{255, 60, 120, 240}, 100)
+				}
+			}
+			}
+		}
+
+		// -------------------------------------------------------------
+		// BULLETS UPDATE & COLLISIONS
+		// -------------------------------------------------------------
+		if !intro_active && !mission_complete {
+			for &b in bullets {
+			if !b.active do continue
+			b.position += b.velocity * dt
+			b.life_time += dt
+
+			if b.position.x < -30 || b.position.x > LEVEL2_WORLD_WIDTH + 30 || b.life_time > 3.5 {
+				b.active = false
+				continue
+			}
+
+			hit_platform := false
+			for p in platforms {
+				if rl.CheckCollisionPointRec(b.position, p.rect) {
+					hit_platform = true
+					break
+				}
+			}
+			if hit_platform {
+				b.active = false
+				spawn_level2_particles(
+					&particles,
+					b.position,
+					4,
+					b.is_enemy ? rl.Color{255, 70, 130, 200} : rl.Color{80, 220, 255, 200},
+					80,
+				)
+				continue
+			}
+
+			// Player bullet vs Alien enemies
+			if !b.is_enemy {
+				for &e in enemies {
+					if !e.alive do continue
+					alien_rect := rl.Rectangle{e.position.x - 24, e.position.y - 28, 48, 56}
+					if rl.CheckCollisionCircleRec(b.position, 6.0, alien_rect) {
+						b.active = false
+						e.health -= b.damage
+						e.hit_flash = 0.15
+
+						spawn_level2_particles(&particles, b.position, 8, rl.Color{255, 80, 160, 255}, 120)
+
+						if e.health <= 0 {
+							e.alive = false
+							campaign.score += 10
+							spawn_level2_particles(&particles, e.position, 22, rl.Color{255, 60, 140, 255}, 180)
+						}
+						break
+					}
+				}
+			} else {
+				// Alien bullet vs Player
+				if campaign.health > 0 {
+					player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
+					if rl.CheckCollisionCircleRec(b.position, 6.0, player_rect) {
+						b.active = false
+						campaign.health -= b.damage
+						player_hit_flash = 0.18
+						if campaign.health < 0 do campaign.health = 0
+
+						spawn_level2_particles(&particles, b.position, 10, rl.Color{255, 70, 70, 255}, 140)
+					}
+				}
+			}
+			}
+		}
+
+		// Particles Update
+		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
+		for &p in particles {
+			if !p.active do continue
+			p.position += p.velocity * dt
+			p.velocity.y += 180.0 * dt
+			p.life_time += dt
+			if p.life_time >= p.max_life do p.active = false
+		}
+		} // end if !is_paused
+
+		// -------------------------------------------------------------
+		// DRAWING PHASE
+		// -------------------------------------------------------------
+		rl.BeginDrawing()
+
+		draw_ground_level_backdrop(camera.target.x, total_time)
+
+		// =============================================================
+		// 2D CAMERA MODE: All World Entities Scroll Smoothly to Right
+		// =============================================================
+		rl.BeginMode2D(camera)
+
+		// 5. Stepped Platforms & Pillars (covering all 2550px)
+		draw_level2_platforms(platforms[:], environment_texture)
+
+		// 6. Crates across the level
+		draw_level2_crates(crates[:])
+
+		// 7. Spaceship (Start Point 1)
+		ship_x: f32 = 15.0
+		ship_y: f32 = 365.0
+		if intro_time < ship_landing_duration {
+			ship_progress := intro_time / ship_landing_duration
+			ship_smooth := ship_progress * ship_progress * (3.0 - 2.0 * ship_progress)
+			ship_x = -40.0 + (15.0 - (-40.0)) * ship_smooth
+			ship_y = -100.0 + (365.0 - (-100.0)) * ship_smooth
+		}
+		draw_level2_spaceship(spaceship_texture, ship_x, ship_y, ship_landed, total_time)
+
+		// 8. Communication Disk (Checkpoint 4): Lights turn on when reached!
+		draw_level2_communication_disk(level_data.checkpoint_pos.x, level_data.checkpoint_pos.y, total_time, disc_activated)
+
+		// 9. Sector 2 Energy Barrier at x = 1240 (Locked until disc lights ON)
+		draw_level2_energy_barrier(level_data.checkpoint_pos.x + 125, total_time, disc_activated)
+		draw_level2_direction_sign(level_data.checkpoint_pos.x + 45, level_data.checkpoint_pos.y - 87, disc_activated)
+
+		// 10. Final Extraction Outpost Beacon (Far right)
+		draw_level2_extraction_beacon(level_data.extraction_pos.x, level_data.extraction_pos.y, total_time)
+
+		// 11. Supply Drops (Sector 1 & Sector 2)
+		draw_level2_supply_drop(&supply_drops[0], total_time, 2)
+		draw_level2_supply_drop(&supply_drops[1], total_time, 3)
+
+		// 12. Walkable Alien Enemies ("walkable-alien.png")
+		for e in enemies {
+			if !e.alive do continue
+
+			wobble_y := f32(math.sin(f64(e.walk_anim))) * 2.0
+			dest_pos := e.position + rl.Vector2{0, wobble_y}
+
+			alien_source := rl.Rectangle{0, 0, f32(alien_texture.width), f32(alien_texture.height)}
+			if e.facing_left do alien_source.width = -alien_source.width
+
+			dest_rect := rl.Rectangle{dest_pos.x, dest_pos.y, 60, 60}
+			tint := e.hit_flash > 0 ? rl.Color{255, 140, 140, 255} : rl.WHITE
+
+			rl.DrawTexturePro(alien_texture, alien_source, dest_rect, rl.Vector2{30, 30}, 0, tint)
+
+			// Mini health bar
+			rl.DrawRectangle(i32(e.position.x - 16), i32(e.position.y - 36), 32, 4, rl.Color{20, 20, 30, 200})
+			health_w := i32(32.0 * (f32(e.health) / 20.0))
+			if health_w > 0 {
+				rl.DrawRectangle(i32(e.position.x - 16), i32(e.position.y - 36), health_w, 4, rl.Color{240, 60, 110, 255})
+			}
+		}
+
+		// 13. Bullets
+		for b in bullets {
+			if !b.active do continue
+			if b.is_enemy {
+				rl.DrawRectangleV(b.position - rl.Vector2{7, 3}, rl.Vector2{14, 6}, rl.Color{255, 60, 130, 255})
+				rl.DrawRectangleLinesEx(rl.Rectangle{b.position.x - 7, b.position.y - 3, 14, 6}, 1, rl.Color{255, 180, 210, 255})
+			} else {
+				rl.DrawRectangleV(b.position - rl.Vector2{8, 3}, rl.Vector2{16, 6}, rl.Color{70, 220, 255, 255})
+				rl.DrawRectangleLinesEx(rl.Rectangle{b.position.x - 8, b.position.y - 3, 16, 6}, 1, rl.WHITE)
+			}
+		}
+
+		// 14. Particles
+		for p in particles {
+			if !p.active do continue
+			alpha := u8(255.0 * (1.0 - p.life_time / p.max_life))
+			p_color := rl.Color{p.color.r, p.color.g, p.color.b, alpha}
+			rl.DrawCircle(i32(p.position.x), i32(p.position.y), p.size, p_color)
+		}
+		if laser_flash_timer > 0 {
+			draw_laser_beam(player_pos.x, player_pos.y)
+		}
+
+		// 15. Player Character (Switches to player-shooting.png when firing!)
+		if campaign.health > 0 && ship_landed {
+			active_player_tex := player_texture
+			if shoot_sprite_timer > 0 {
+				active_player_tex = shooting_texture
+			}
+
+			p_source := rl.Rectangle{0, 0, f32(active_player_tex.width), f32(active_player_tex.height)}
+			if player_facing_left do p_source.width = -p_source.width
+
+			display_pos := player_pos
+			if intro_active {
+				exit_time := intro_time - ship_landing_duration
+				progress := math.min(exit_time / player_exit_duration, f32(1.0))
+				jump_arc := f32(math.sin(f64(progress * math.PI))) * 45.0
+				display_pos = rl.Vector2{
+					100.0 + (player_pos.x - 100.0) * progress,
+					390.0 + (player_pos.y - 390.0) * progress - jump_arc,
+				}
+				if !player_jump_landed && progress >= 0.95 {
+					player_jump_landed = true
+					spawn_level2_particles(&particles, rl.Vector2{player_pos.x, player_pos.y + 26}, 16, rl.Color{180, 210, 235, 220}, 90)
+				}
+			}
+			p_dest := rl.Rectangle{display_pos.x, display_pos.y, 64, 64}
+			p_tint := player_hit_flash > 0 ? rl.Color{255, 120, 120, 255} : rl.WHITE
+
+			rl.DrawTexturePro(active_player_tex, p_source, p_dest, rl.Vector2{32, 32}, 0, p_tint)
+		}
+
+		// 16. Floating Pickup Text (World Coordinates)
+		if floating_text.active {
+			c_str := strings.clone_to_cstring(floating_text.text, context.temp_allocator)
+			rl.DrawText(c_str, i32(floating_text.position.x), i32(floating_text.position.y), 18, floating_text.color)
+		}
+
+		rl.EndMode2D()
+
+		// =============================================================
+		// SCREEN SPACE HUD & OVERLAYS
+		// =============================================================
+		draw_campaign_hud(campaign, show_disc = true, disc_activated = disc_activated)
+
+		// Intro Banner
+		if intro_active {
+			fade := f32(1.0)
+			if intro_time > ship_landing_duration + 0.8 {
+				fade = math.max(0.0, (intro_duration - intro_time) / (intro_duration - (ship_landing_duration + 0.8)))
+			}
+			alpha := u8(255.0 * fade)
+		}
+
+		// Game Over Screen
+		draw_mission_failed_overlay(campaign)
+
+		if is_paused {
+			draw_pause_screen(&is_paused)
+		}
+
+		rl.EndDrawing()
+	}
+}
+
+// --- From src/level3.odin ---
+show_level_three_animation :: proc(
+	campaign: ^Campaign_State,
+	spaceship_texture, player_texture, shooting_texture, environment_texture, alien_texture, vehicle_enemies_texture: rl.Texture2D,
+) 
+{
+	map_data := load_level3_map()
+	platforms := map_data.platforms
+	enemies := map_data.enemies
+	vehicles := map_data.vehicles
+
+	laser_drop := Level3_Laser_Drop{
+		position  = map_data.laser_drop_pos,
+		target_y  = map_data.laser_drop_pos.y + 15.0,
+		collected = false,
+		active    = true,
+	}
+
+	player_pos := map_data.player_spawn
+	checkpoint_spawn := player_pos
+	player_vel := rl.Vector2{0, 0}
+	player_facing_left := false
+	player_is_grounded := false
+	player_hit_flash: f32 = 0
+
+	shoot_sprite_timer: f32 = 0
+	shoot_cooldown: f32 = 0
+
+	laser_flash_timer: f32 = 0.0
+	laser_beam_y: f32 = 0.0
+
+	disc_activated := false
+	shop_open := false
+	shop_message := ""
+	mission_complete := false
+	mission_complete_timer: f32 = 0.0
+	is_paused := false
+
+	bullets: [96]Level2_Bullet
+	particles: [128]Level2_Particle
+	floating_text: Level2_Floating_Text
+
+	total_time: f32 = 0.0
+	intro_time: f32 = 0.0
+	intro_duration :: f32(3.5)
+
+	camera := rl.Camera2D{
+		offset   = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0},
+		target   = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0},
+		rotation = 0.0,
+		zoom     = 1.0,
+	}
+
+	for !rl.WindowShouldClose() {
+		dt := rl.GetFrameTime()
+		if dt > 0.05 do dt = 0.05
+		if rl.IsKeyPressed(.P) && campaign.health > 0 {
+			is_paused = !is_paused
+		}
+		if is_paused do dt = 0
+
+		if !is_paused {
+		total_time += dt
+		intro_time = math.min(intro_time + dt, intro_duration)
+		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
+
+		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
+			player_pos = checkpoint_spawn
+			player_vel = rl.Vector2{0, 0}
+			mission_complete = false
+			mission_complete_timer = 0
+			campaign.health = 100
+			campaign.life_lost = false
+			for &b in bullets do b.active = false
+		}
+
+		if rl.IsKeyPressed(.ESCAPE) do return
+
+		if campaign.health <= 0 && !campaign.life_lost {
+			campaign.lives -= 1
+			campaign.life_lost = true
+		}
+
+		shop_zone := rl.Rectangle{map_data.checkpoint_pos.x - 120.0, 270.0, 240.0, 180.0}
+		shop_player_rect := rl.Rectangle{
+			player_pos.x - 18.0,
+			player_pos.y - 28.0,
+			36.0,
+			56.0,
+		}
+		if rl.IsKeyPressed(.E) {
+			if shop_open {
+				shop_open = false
+			} else if rl.CheckCollisionRecs(shop_zone, shop_player_rect) &&
+				campaign.health > 0 && !mission_complete {
+				shop_open = true
+				player_vel = rl.Vector2{}
+				for &b in bullets do b.active = false
+			}
+		}
+
+		update_level_shop(campaign, &shop_open, &shop_message)
+
+		// PLAYER UPDATE
+		if campaign.health > 0 && !shop_open && !mission_complete {
+			move_dir: f32 = 0.0
+			if rl.IsKeyDown(.A) || rl.IsKeyDown(.LEFT) do move_dir -= 1.0
+			if rl.IsKeyDown(.D) || rl.IsKeyDown(.RIGHT) do move_dir += 1.0
+
+			if rl.IsKeyPressed(.A) || rl.IsKeyPressed(.LEFT) do player_facing_left = true
+			if rl.IsKeyPressed(.D) || rl.IsKeyPressed(.RIGHT) do player_facing_left = false
+
+			if move_dir != 0.0 && campaign.fuel > 0 {
+				if rl.IsKeyPressed(.A) || rl.IsKeyPressed(.D) || rl.IsKeyPressed(.LEFT) || rl.IsKeyPressed(.RIGHT) {
+					campaign.fuel = math.max(campaign.fuel - 1.0, 0.0)
+				}
+				player_facing_left = move_dir < 0.0
+			}
+
+			walk_speed: f32 = 240.0
+			old_x := player_pos.x
+			player_pos.x += move_dir * walk_speed * dt
+
+			for p in platforms {
+				if !p.is_pillar {
+					if player_pos.y + 24.0 > p.rect.y && player_pos.y - 20.0 < p.rect.y + p.rect.height {
+						if old_x + 16.0 <= p.rect.x && player_pos.x + 16.0 >= p.rect.x {
+							player_pos.x = p.rect.x - 16.0
+						}
+						if old_x - 16.0 >= p.rect.x + p.rect.width && player_pos.x - 16.0 <= p.rect.x + p.rect.width {
+							player_pos.x = p.rect.x + p.rect.width + 16.0
+						}
+					}
+				}
+			}
+
+			if (rl.IsKeyPressed(.W) || rl.IsKeyPressed(.UP)) && player_is_grounded {
+				player_vel.y = -490.0
+				player_is_grounded = false
+				spawn_level2_particles(&particles, player_pos + rl.Vector2{0, 26}, 6, rl.Color{100, 200, 255, 220}, 120)
+			} else if (rl.IsKeyDown(.W) || rl.IsKeyDown(.UP)) && !player_is_grounded && campaign.fuel > 0 {
+				player_vel.y -= 750.0 * dt
+				if player_vel.y < -300.0 do player_vel.y = -300.0
+				campaign.fuel -= 22.0 * dt
+				if campaign.fuel < 0 do campaign.fuel = 0
+				if int(total_time * 60) % 2 == 0 {
+					spawn_level2_particles(&particles, player_pos + rl.Vector2{player_facing_left ? 12 : -12, 22}, 2, rl.Color{255, 170, 50, 230}, 70)
+				}
+			}
+
+			player_vel.y += 980.0 * dt
+			player_half_width :: f32(18.0)
+			player_half_height :: f32(28.0)
+			was_grounded := player_is_grounded
+			old_bottom := player_pos.y + 28.0
+			player_pos.y += player_vel.y * dt
+
+			player_is_grounded = false
+			player_left := player_pos.x - player_half_width
+			player_right := player_pos.x + player_half_width
+			new_bottom := player_pos.y + player_half_height
+
+			best_landing_y := f32(9999.0)
+			for p in platforms {
+				support_left := math.max(player_left, p.rect.x)
+				support_right := math.min(player_right, p.rect.x + p.rect.width)
+				support_width := math.max(0.0, support_right - support_left)
+				standing_on_platform := player_left >= p.rect.x && player_right <= p.rect.x + p.rect.width
+				falling_onto_platform := !was_grounded && support_width >= 8.0
+
+				if standing_on_platform || falling_onto_platform {
+					if old_bottom <= p.rect.y + 22.0 && new_bottom >= p.rect.y - 2.0 && player_vel.y >= 0 {
+						if p.rect.y < best_landing_y do best_landing_y = p.rect.y
+					}
+				}
+			}
+
+			if best_landing_y < 9000.0 {
+				player_pos.y = best_landing_y - player_half_height
+				player_vel.y = 0
+				player_is_grounded = true
+			}
+
+			if player_pos.y > 540.0 - 28.0 {
+				player_pos.y = 540.0 - 28.0
+				player_vel.y = 0
+				player_is_grounded = true
+			}
+
+			player_pos.x = clamp(player_pos.x, 24.0, LEVEL2_WORLD_WIDTH - 24.0)
+
+			shoot_sprite_timer = math.max(shoot_sprite_timer - dt, 0.0)
+			shoot_cooldown = math.max(shoot_cooldown - dt, 0.0)
+			player_hit_flash = math.max(player_hit_flash - dt, 0.0)
+			laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
+
+			// STANDARD SHOOTING: SPACE / Left Click
+			if (rl.IsKeyDown(.SPACE) || rl.IsMouseButtonDown(.LEFT)) && shoot_cooldown <= 0 && campaign.ammo > 0 {
+				campaign.ammo -= 1
+				shoot_cooldown = 0.2
+				shoot_sprite_timer = 0.18
+				play_shot_sound()
+				spawn_x := player_pos.x + (player_facing_left ? -28.0 : 28.0)
+				spawn_y := player_pos.y - 3.0
+				bullet_speed: f32 = player_facing_left ? -650.0 : 650.0
+
+				for &b in bullets {
+					if !b.active {
+						b = Level2_Bullet{
+							position   = rl.Vector2{spawn_x, spawn_y},
+							velocity   = rl.Vector2{bullet_speed, 0},
+							damage     = 10,
+							is_enemy   = false,
+							is_vehicle = false,
+							active     = true,
+							life_time  = 0,
+						}
+						break
+					}
+				}
+				spawn_level2_particles(&particles, rl.Vector2{spawn_x, spawn_y}, 5, rl.Color{100, 230, 255, 255}, 140)
+			}
+
+			// ORBITAL LASER: KEY "L"
+			if rl.IsKeyPressed(.L) {
+				fire_orbital_laser_ground(
+					campaign,
+					player_pos,
+					enemies[:],
+					vehicles[:],
+					nil,
+					&particles,
+					&floating_text,
+					&laser_flash_timer,
+					&laser_beam_y,
+					"NO LASER CHARGES! Collect the [L] Drop!",
+				)
+			}
+
+			// Checkpoint
+			if !disc_activated && player_pos.x >= map_data.checkpoint_pos.x - 40.0 {
+				if level_previous_vehicle_enemies_cleared(vehicles[:], map_data.checkpoint_pos.x) &&
+					level_previous_enemies_cleared(enemies[:], map_data.checkpoint_pos.x) {
+					activated := activate_checkpoint(
+						&disc_activated,
+						&checkpoint_spawn,
+						map_data.checkpoint_pos,
+						&particles,
+					)
+					if activated {
+					floating_text = Level2_Floating_Text{
+						text      = "CHECKPOINT SECURED!",
+						position  = map_data.checkpoint_pos + rl.Vector2{-70, -40},
+						color     = rl.Color{65, 255, 200, 255},
+						life_time = 2.0,
+						active    = true,
+					}
+					}
+				} else {
+					floating_text = Level2_Floating_Text{
+						text      = "CHECKPOINT LOCKED: ELIMINATE REMAINING ENEMIES",
+						position  = map_data.checkpoint_pos + rl.Vector2{-170, -40},
+						color     = rl.Color{255, 100, 110, 255},
+						life_time = 1.5,
+						active    = true,
+					}
+				}
+			}
+
+			// Laser Drop Collection
+			if laser_drop.active && !laser_drop.collected {
+				drop_rect := rl.Rectangle{laser_drop.position.x - 16, laser_drop.position.y, 32, 32}
+				player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
+				on_drop_platform := player_on_drop_platform(
+					player_pos,
+					player_is_grounded,
+					platforms[:],
+					laser_drop.position.x,
+					laser_drop.position.y + 32.0,
+				)
+				if on_drop_platform && rl.CheckCollisionRecs(drop_rect, player_rect) {
+					laser_drop.collected = true
+					campaign.lasers += 1
+					floating_text = Level2_Floating_Text{
+						text      = "+1 ORBITAL LASER! [PRESS 'L' TO VAPORIZE]",
+						position  = laser_drop.position + rl.Vector2{-130, -30},
+						color     = rl.Color{255, 230, 80, 255},
+						life_time = 2.8,
+						active    = true,
+					}
+					spawn_level2_particles(&particles, laser_drop.position + rl.Vector2{0, 16}, 35, rl.Color{255, 220, 60, 255}, 220)
+				}
+			}
+
+			// Victory Check
+			all_vehicles_cleared := true
+			for v in vehicles do if v.alive do all_vehicles_cleared = false
+			all_aliens_cleared := true
+			for e in enemies do if e.alive do all_aliens_cleared = false
+
+			if player_pos.x >= 2320.0 && all_vehicles_cleared && all_aliens_cleared && !mission_complete {
+				spawn_level2_particles(&particles, rl.Vector2{2380, 420}, 50, rl.Color{80, 255, 160, 255}, 260)
+				next_campaign := campaign_state_for_next_level(campaign^)
+				show_level_four_animation(
+					&next_campaign,
+					spaceship_texture,
+					player_texture,
+					shooting_texture,
+					environment_texture,
+					alien_texture,
+					vehicle_enemies_texture,
+				)
+				return
+			} else if player_pos.x >= 2320.0 && (!all_vehicles_cleared || !all_aliens_cleared) {
+				floating_text = Level2_Floating_Text{
+					text      = "GATE LOCKED: ELIMINATE REMAINING ENEMIES",
+					position  = rl.Vector2{player_pos.x - 170, player_pos.y - 70},
+					color     = rl.Color{255, 100, 110, 255},
+					life_time = 1.5,
+					active    = true,
+				}
+			}
+		}
+
+		if mission_complete do mission_complete_timer += dt
+
+		// Camera Tracking
+		cam_target_x := player_pos.x + (player_facing_left ? -80.0 : 80.0)
+		cam_target_x = clamp(cam_target_x, f32(SCREEN_W) / 2.0, LEVEL2_WORLD_WIDTH - f32(SCREEN_W) / 2.0)
+		camera.target.x += (cam_target_x - camera.target.x) * 5.0 * dt
+		camera.target.y = f32(SCREEN_H) / 2.0
+
+		if laser_drop.active && !laser_drop.collected && laser_drop.position.y < laser_drop.target_y {
+			laser_drop.position.y += 45.0 * dt
+		}
+
+		if floating_text.active {
+			floating_text.position.y -= 25.0 * dt
+			floating_text.life_time -= dt
+			if floating_text.life_time <= 0 do floating_text.active = false
+		}
+
+		// VEHICLES UPDATE (from vehicle.odin)
+		if !shop_open {
+			update_vehicle_enemies(&vehicles, &bullets, &particles, player_pos, camera.target.x, dt)
+		}
+
+		// GROUND ALIENS UPDATE
+		if !shop_open {
+			for &e in enemies {
+			if !e.alive do continue
+			e.hit_flash = math.max(e.hit_flash - dt, 0.0)
+			e.walk_anim += dt * 6.0
+
+			move_step := e.speed * dt
+			if e.facing_left {
+				e.position.x -= move_step
+				if e.position.x <= e.patrol_min_x {
+					e.position.x = e.patrol_min_x
+					e.facing_left = false
+				}
+			} else {
+				e.position.x += move_step
+				if e.position.x >= e.patrol_max_x {
+					e.position.x = e.patrol_max_x
+					e.facing_left = true
+				}
+			}
+
+			in_cam_view := math.abs(e.position.x - camera.target.x) <= f32(SCREEN_W) / 2.0
+			if in_cam_view {
+				e.fire_timer -= dt
+				if e.fire_timer <= 0.0 {
+					e.fire_timer = e.fire_interval
+					play_shot_sound()
+					bullet_dir: f32 = e.facing_left ? -1.0 : 1.0
+					if math.abs(player_pos.x - e.position.x) < 550.0 {
+						bullet_dir = player_pos.x < e.position.x ? -1.0 : 1.0
+						e.facing_left = bullet_dir < 0.0
+					}
+					bullet_spawn := e.position + rl.Vector2{bullet_dir * 22.0, -4.0}
+					for &b in bullets {
+						if !b.active {
+							b = Level2_Bullet{
+								position   = bullet_spawn,
+								velocity   = rl.Vector2{bullet_dir * 320.0, 0},
+								damage     = 10,
+								is_enemy   = true,
+								is_vehicle = false,
+								active     = true,
+								life_time  = 0,
+							}
+							break
+						}
+					}
+					spawn_level2_particles(&particles, bullet_spawn, 4, rl.Color{255, 60, 120, 240}, 100)
+				}
+			}
+		}
+		}
+
+		// BULLETS UPDATE & COLLISIONS
+		for &b in bullets {
+			if !b.active do continue
+			b.position += b.velocity * dt
+			b.life_time += dt
+
+			if b.position.x < -30 || b.position.x > LEVEL2_WORLD_WIDTH + 30 || b.position.y > 650 || b.life_time > 3.5 {
+				b.active = false
+				continue
+			}
+
+			hit_platform := false
+			for p in platforms {
+				if rl.CheckCollisionPointRec(b.position, p.rect) {
+					hit_platform = true
+					break
+				}
+			}
+			if hit_platform {
+				b.active = false
+				spawn_level2_particles(&particles, b.position, 4, rl.Color{80, 220, 255, 200}, 80)
+				continue
+			}
+
+			if !b.is_enemy {
+				// Player bullet vs Ground Aliens
+				for &e in enemies {
+					if !e.alive do continue
+					alien_rect := rl.Rectangle{e.position.x - 24, e.position.y - 28, 48, 56}
+					if rl.CheckCollisionCircleRec(b.position, 6.0, alien_rect) {
+						b.active = false
+						e.health -= b.damage
+						e.hit_flash = 0.15
+						spawn_level2_particles(&particles, b.position, 8, rl.Color{255, 80, 160, 255}, 120)
+						if e.health <= 0 {
+							e.alive = false
+							campaign.score += 10
+							spawn_level2_particles(&particles, e.position, 22, rl.Color{255, 60, 140, 255}, 180)
+						}
+						break
+					}
+				}
+
+				// Player bullet vs Vehicles
+				for &v in vehicles {
+					if !v.alive do continue
+					v_rect := rl.Rectangle{v.position.x - 36, v.position.y - 28, 72, 56}
+					if rl.CheckCollisionCircleRec(b.position, 8.0, v_rect) {
+						b.active = false
+						v.health -= b.damage
+						v.hit_flash = 0.18
+						spawn_level2_particles(&particles, b.position, 10, rl.Color{255, 180, 40, 255}, 140)
+						if v.health <= 0 {
+							v.alive = false
+							campaign.score += 50
+							floating_text = Level2_Floating_Text{
+								position  = v.position + rl.Vector2{-60, -30},
+								color     = rl.Color{255, 210, 60, 255},
+								life_time = 1.8,
+								active    = true,
+							}
+							spawn_level2_particles(&particles, v.position, 38, rl.Color{255, 140, 30, 255}, 240)
+						}
+						break
+					}
+				}
+			} else {
+				// Enemy/Vehicle bullet vs Player
+				if campaign.health > 0 {
+					player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
+					if rl.CheckCollisionCircleRec(b.position, 6.0, player_rect) {
+						b.active = false
+						campaign.health -= b.damage
+						player_hit_flash = 0.18
+						if campaign.health < 0 do campaign.health = 0
+						spawn_level2_particles(&particles, b.position, 10, rl.Color{255, 70, 70, 255}, 140)
+					}
+				}
+			}
+		}
+
+		// Particles
+		for &p in particles {
+			if !p.active do continue
+			p.position += p.velocity * dt
+			p.velocity.y += 180.0 * dt
+			p.life_time += dt
+			if p.life_time >= p.max_life do p.active = false
+		}
+
+		// DRAWING
+		} // end if !is_paused
+
+		rl.BeginDrawing()
+		rl.DrawRectangleGradientV(0, 0, SCREEN_W, SCREEN_H, rl.Color{8, 5, 20, 255}, rl.Color{130, 25, 45, 255})
+
+		stars := [?]rl.Vector2{
+			{70, 60}, {160, 95}, {240, 50}, {330, 85}, {450, 40},
+			{560, 75}, {680, 55}, {790, 80}, {910, 45}, {1040, 90},
+			{1130, 65}, {200, 140}, {410, 130}, {620, 125}, {850, 135},
+		}
+		for s, idx in stars {
+			twinkle := u8(160 + int(math.sin(f64(total_time * 3.5 + f32(idx))) * 90.0))
+			rl.DrawCircle(i32(s.x), i32(s.y), 1.5, rl.Color{255, 245, 210, twinkle})
+		}
+
+		moon_x := 720.0 - (camera.target.x - f32(SCREEN_W) / 2.0) * 0.08
+		draw_level2_moon(moon_x, 130, 92)
+		draw_level2_skyline(camera.target.x)
+
+		rl.BeginMode2D(camera)
+
+		draw_level2_platforms(platforms[:], environment_texture)
+		draw_level2_communication_disk(map_data.checkpoint_pos.x, map_data.checkpoint_pos.y, total_time, disc_activated)
+		draw_level2_extraction_beacon(map_data.extraction_pos.x, map_data.extraction_pos.y, total_time)
+		draw_level3_laser_drop(&laser_drop, total_time)
+		rl.DrawRectangle(i32(map_data.checkpoint_pos.x - 70), 270, 140, 36, rl.Color{18, 28, 48, 235})
+		rl.DrawRectangleLinesEx(
+			rl.Rectangle{map_data.checkpoint_pos.x - 70, 270, 140, 36},
+			2,
+			rl.Color{70, 220, 190, 255},
+		)
+		rl.DrawText("SHOP [E]", i32(map_data.checkpoint_pos.x - 38), 278, 16, rl.Color{100, 255, 220, 255})
+
+		// Draw Vehicles (from vehicle.odin)
+		draw_vehicle_enemies(vehicles[:], vehicle_enemies_texture)
+
+		// Draw Ground Aliens
+		draw_ground_aliens(enemies[:], alien_texture)
+
+		// Draw Bullets & Particles
+		draw_ground_bullets_and_particles(bullets[:], particles[:])
+
+		if laser_flash_timer > 0 {
+			draw_laser_beam(player_pos.x, laser_beam_y)
+		}
+
+		// Draw Player
+		if campaign.health > 0 {
+			active_player_tex := player_texture
+			if shoot_sprite_timer > 0 do active_player_tex = shooting_texture
+
+			p_source := rl.Rectangle{0, 0, f32(active_player_tex.width), f32(active_player_tex.height)}
+			if player_facing_left do p_source.width = -p_source.width
+			p_dest := rl.Rectangle{player_pos.x, player_pos.y, 64, 64}
+			p_tint := player_hit_flash > 0 ? rl.Color{255, 120, 120, 255} : rl.WHITE
+			rl.DrawTexturePro(active_player_tex, p_source, p_dest, rl.Vector2{32, 32}, 0, p_tint)
+		}
+
+		if floating_text.active {
+			c_str := strings.clone_to_cstring(floating_text.text, context.temp_allocator)
+			rl.DrawText(c_str, i32(floating_text.position.x), i32(floating_text.position.y), 18, floating_text.color)
+		}
+
+		rl.EndMode2D()
+
+		// SCREEN SPACE HUD
+		draw_campaign_hud(campaign, show_disc = true, disc_activated = disc_activated)
+
+		if shop_open {
+			draw_level_shop_overlay(campaign, "ORBITAL SHOP", "Spend score safely at the checkpoint", shop_message)
+		}
+
+		// // LEVEL 3 INTRO BANNER
+		// if intro_time < intro_duration {
+		// 	alpha_f := math.min(1.0, (intro_duration - intro_time) * 1.5)
+		// 	banner_alpha := u8(alpha_f * 240.0)
+
+		// 	rl.DrawRectangle(0, 180, SCREEN_W, 140, rl.Color{10, 15, 28, banner_alpha})
+		// 	rl.DrawRectangleLines(0, 180, SCREEN_W, 140, rl.Color{255, 165, 45, banner_alpha})
+
+		// 	lvl3_title :: "LEVEL 3: ORBITAL SIEGE"
+		// 	rl.DrawText(lvl3_title, (SCREEN_W - rl.MeasureText(lvl3_title, 34)) / 2, 200, 34, rl.Color{255, 215, 60, banner_alpha})
+
+		// 	lvl3_sub :: "Alien Gunships Descending! Destroy All Vehicles & Ground Forces!"
+		// 	rl.DrawText(lvl3_sub, (SCREEN_W - rl.MeasureText(lvl3_sub, 18)) / 2, 245, 18, rl.Color{210, 230, 255, banner_alpha})
+
+		// 	lvl3_hint :: "Collect the [L] Laser Drop and press [L] to vaporize enemies in a straight line!"
+		// 	rl.DrawText(lvl3_hint, (SCREEN_W - rl.MeasureText(lvl3_hint, 15)) / 2, 280, 15, rl.Color{255, 230, 120, banner_alpha})
+		// }
+
+		// Game Over Screen
+		draw_mission_failed_overlay(campaign)
+		if is_paused do draw_pause_screen(&is_paused)
+
+		rl.EndDrawing()
+	}
+}
+
+// --- From src/level4.odin ---
+show_level_four_animation :: proc(
+	campaign: ^Campaign_State,
+	spaceship_texture, player_texture, shooting_texture, environment_texture, alien_texture: rl.Texture2D,
+	vehicle_enemies_texture: rl.Texture2D = rl.Texture2D{},
+) {
+	map_data := load_level4_map()
+	platforms := map_data.platforms
+	enemies := map_data.enemies
+	vehicles := map_data.vehicles
+	supply_drops := create_level4_supply_drops(platforms[:])
+
+	small_aliens: [24]Small_Alien
+
+	player_pos := map_data.player_spawn
+	checkpoint_spawn := player_pos
+	player_vel := rl.Vector2{0, 0}
+	player_facing_left := false
+	player_is_grounded := false
+	player_hit_flash: f32 = 0
+
+	shoot_sprite_timer: f32 = 0
+	shoot_cooldown: f32 = 0
+
+	disc_activated := false
+	shop_open := false
+	shop_message := ""
+	laser_flash_timer: f32 = 0.0
+	laser_beam_y: f32 = 0.0
+
+	// Spaceship Reclaiming State
+	spaceship_pos := map_data.spaceship_pos
+	spaceship_reclaimed := false
+	spaceship_boarded := false
+	spaceship_takeoff_timer: f32 = 0.0
+	spaceship_velocity := rl.Vector2{0, 0}
+	mission_complete := false
+	mission_complete_timer: f32 = 0.0
+	is_paused := false
+
+	bullets: [96]Level2_Bullet
+	particles: [128]Level2_Particle
+	floating_text: Level2_Floating_Text
+
+	camera := rl.Camera2D{
+		offset = rl.Vector2{f32(SCREEN_W) / 2.0, f32(SCREEN_H) / 2.0},
+		target = player_pos,
+		zoom   = 1.0,
+	}
+
+	total_time: f32 = 0.0
+	intro_time: f32 = 0.0
+	intro_duration: f32 = 1.5
+
+	for !rl.WindowShouldClose() {
+		dt := rl.GetFrameTime()
+		if dt > 0.05 do dt = 0.05
+		if rl.IsKeyPressed(.P) && campaign.health > 0 {
+			is_paused = !is_paused
+		}
+		if is_paused do dt = 0
+		if !is_paused {
+		total_time += dt
+		intro_time = math.min(intro_time + dt, intro_duration)
+		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
+
+		// Respawn after death
+		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
+			player_pos = checkpoint_spawn
+			player_vel = rl.Vector2{0, 0}
+			campaign.health = 100
+			campaign.life_lost = false
+			for &b in bullets do b.active = false
+		}
+
+		if rl.IsKeyPressed(.ESCAPE) {
+			return
+		}
+
+		if campaign.health <= 0 && !campaign.life_lost {
+			campaign.lives -= 1
+			campaign.life_lost = true
+		}
+
+		shop_zone := rl.Rectangle{
+			map_data.shop_pos.x - 120.0,
+			map_data.shop_pos.y - 100.0,
+			240.0,
+			170.0,
+		}
+		shop_player_rect := rl.Rectangle{
+			player_pos.x - 18.0,
+			player_pos.y - 28.0,
+			36.0,
+			56.0,
+		}
+		if rl.IsKeyPressed(.E) {
+			if shop_open {
+				shop_open = false
+			} else if rl.CheckCollisionRecs(shop_zone, shop_player_rect) &&
+				campaign.health > 0 && !spaceship_boarded && !mission_complete {
+				shop_open = true
+				player_vel = rl.Vector2{}
+				for &b in bullets do b.active = false
+			}
+		}
+
+		update_level_shop(campaign, &shop_open, &shop_message)
+
+		// PLAYER UPDATE
+		if campaign.health > 0 && !shop_open && !spaceship_boarded && !mission_complete {
+			move_dir: f32 = 0.0
+			if rl.IsKeyDown(.A) || rl.IsKeyDown(.LEFT) do move_dir -= 1.0
+			if rl.IsKeyDown(.D) || rl.IsKeyDown(.RIGHT) do move_dir += 1.0
+
+			if rl.IsKeyPressed(.A) || rl.IsKeyPressed(.LEFT) do player_facing_left = true
+			if rl.IsKeyPressed(.D) || rl.IsKeyPressed(.RIGHT) do player_facing_left = false
+
+			if move_dir != 0.0 && campaign.fuel > 0 {
+				if rl.IsKeyPressed(.A) || rl.IsKeyPressed(.D) ||
+					rl.IsKeyPressed(.LEFT) || rl.IsKeyPressed(.RIGHT) {
+					campaign.fuel = math.max(campaign.fuel - 1.0, 0.0)
+				}
+				player_facing_left = move_dir < 0.0
+			}
+
+			walk_speed: f32 = 240.0
+			old_x := player_pos.x
+			player_pos.x += move_dir * walk_speed * dt
+
+			// Solid cliff wall collision resolution
+			for p in platforms {
+				if !p.is_pillar {
+					if player_pos.y + 24.0 > p.rect.y && player_pos.y - 20.0 < p.rect.y + p.rect.height {
+						if old_x + 16.0 <= p.rect.x && player_pos.x + 16.0 >= p.rect.x {
+							player_pos.x = p.rect.x - 16.0
+						}
+						if old_x - 16.0 >= p.rect.x + p.rect.width && player_pos.x - 16.0 <= p.rect.x + p.rect.width {
+							player_pos.x = p.rect.x + p.rect.width + 16.0
+						}
+					}
+				}
+			}
+
+			// Jumping & Jetpack
+			if (rl.IsKeyPressed(.W) || rl.IsKeyPressed(.UP)) && player_is_grounded {
+				player_vel.y = -500.0
+				player_is_grounded = false
+				spawn_level2_particles(&particles, player_pos + rl.Vector2{0, 26}, 6, rl.Color{100, 200, 255, 220}, 120)
+			} else if (rl.IsKeyDown(.W) || rl.IsKeyDown(.UP)) && !player_is_grounded && campaign.fuel > 0 {
+				player_vel.y -= 780.0 * dt
+				if player_vel.y < -320.0 do player_vel.y = -320.0
+				campaign.fuel -= 22.0 * dt
+				if campaign.fuel < 0 do campaign.fuel = 0
+
+				if int(total_time * 60) % 2 == 0 {
+					spawn_level2_particles(&particles, player_pos + rl.Vector2{player_facing_left ? 12 : -12, 22}, 2, rl.Color{255, 170, 50, 230}, 70)
+				}
+			}
+
+			// Gravity
+			player_vel.y += 980.0 * dt
+			player_half_width :: f32(18.0)
+			player_half_height :: f32(28.0)
+			minimum_landing_width :: f32(8.0)
+			was_grounded := player_is_grounded
+			old_bottom := player_pos.y + 28.0
+			player_pos.y += player_vel.y * dt
+
+			player_is_grounded = false
+			player_left := player_pos.x - player_half_width
+			player_right := player_pos.x + player_half_width
+			new_bottom := player_pos.y + player_half_height
+
+			best_landing_y := f32(9999.0)
+			for p in platforms {
+				support_left := math.max(player_left, p.rect.x)
+				support_right := math.min(player_right, p.rect.x + p.rect.width)
+				support_width := math.max(0.0, support_right - support_left)
+				standing_on_platform := player_left >= p.rect.x && player_right <= p.rect.x + p.rect.width
+				falling_onto_platform := !was_grounded && support_width >= minimum_landing_width
+
+				if standing_on_platform || falling_onto_platform {
+					if old_bottom <= p.rect.y + 22.0 && new_bottom >= p.rect.y - 2.0 && player_vel.y >= 0 {
+						if p.rect.y < best_landing_y {
+							best_landing_y = p.rect.y
+						}
+					}
+				}
+			}
+
+			if best_landing_y < 9000.0 {
+				player_pos.y = best_landing_y - player_half_height
+				player_vel.y = 0
+				player_is_grounded = true
+			}
+
+			player_pos.x = clamp(player_pos.x, 24.0, LEVEL2_WORLD_WIDTH - 24.0)
+
+			shoot_sprite_timer = math.max(shoot_sprite_timer - dt, 0.0)
+			shoot_cooldown = math.max(shoot_cooldown - dt, 0.0)
+			player_hit_flash = math.max(player_hit_flash - dt, 0.0)
+
+			// Shooting action: SPACE or Left Click
+			if (rl.IsKeyDown(.SPACE) || rl.IsMouseButtonDown(.LEFT)) && shoot_cooldown <= 0 && campaign.ammo > 0 {
+				campaign.ammo -= 1
+				shoot_cooldown = 0.2
+				shoot_sprite_timer = 0.18
+				play_shot_sound()
+
+				spawn_x := player_pos.x + (player_facing_left ? -28.0 : 28.0)
+				spawn_y := player_pos.y - 3.0
+				bullet_speed: f32 = player_facing_left ? -650.0 : 650.0
+
+				for &b in bullets {
+					if !b.active {
+						b = Level2_Bullet{
+							position  = rl.Vector2{spawn_x, spawn_y},
+							velocity  = rl.Vector2{bullet_speed, 0},
+							damage    = 10,
+							is_enemy  = false,
+							active    = true,
+							life_time = 0,
+						}
+						break
+					}
+				}
+				spawn_level2_particles(&particles, rl.Vector2{spawn_x, spawn_y}, 5, rl.Color{100, 230, 255, 255}, 140)
+			}
+
+			// ORBITAL LASER: KEY "L"
+			if rl.IsKeyPressed(.L) {
+				fire_orbital_laser_ground(
+					campaign,
+					player_pos,
+					enemies[:],
+					vehicles[:],
+					small_aliens[:],
+					&particles,
+					&floating_text,
+					&laser_flash_timer,
+					&laser_beam_y,
+				)
+			}
+
+			// Checkpoint Activation
+			if !disc_activated && math.abs(player_pos.x - map_data.checkpoint_pos.x) < 45.0 &&
+				math.abs(player_pos.y - map_data.checkpoint_pos.y) < 55.0 {
+				if level_previous_vehicle_enemies_cleared(vehicles[:], map_data.checkpoint_pos.x) &&
+					level_previous_enemies_cleared(enemies[:], map_data.checkpoint_pos.x) {
+					checkpoint_pos := map_data.checkpoint_pos + rl.Vector2{0, -15}
+					activated := activate_checkpoint(
+						&disc_activated,
+						&checkpoint_spawn,
+						checkpoint_pos,
+						&particles,
+					)
+					if activated {
+						floating_text = Level2_Floating_Text{
+							text      = "CLIFF CHECKPOINT ACTIVATED!",
+							position  = map_data.checkpoint_pos + rl.Vector2{-100, -40},
+							color     = rl.Color{65, 255, 200, 255},
+							life_time = 2.5,
+							active    = true,
+						}
+					}
+				} else {
+					floating_text = Level2_Floating_Text{
+						text      = "CHECKPOINT LOCKED: ELIMINATE REMAINING ENEMIES",
+						position  = map_data.checkpoint_pos + rl.Vector2{-170, -40},
+						color     = rl.Color{255, 100, 110, 255},
+						life_time = 1.5,
+						active    = true,
+					}
+				}
+			}
+
+			// Random supply drop collection
+			for &drop in supply_drops {
+				if drop.collected do continue
+				crate_rect := rl.Rectangle{drop.position.x - 16, drop.position.y, 32, 32}
+				player_rect := rl.Rectangle{player_pos.x - 18, player_pos.y - 28, 36, 56}
+				on_drop_platform := player_on_drop_platform(
+					player_pos,
+					player_is_grounded,
+					platforms[:],
+					drop.position.x,
+					drop.position.y + 28.0,
+				)
+				if on_drop_platform && rl.CheckCollisionRecs(crate_rect, player_rect) {
+					reward_text, reward_color, collected := collect_supply_drop(campaign, &drop)
+					if !collected do continue
+					floating_text = Level2_Floating_Text{
+						text      = reward_text,
+						position  = drop.position + rl.Vector2{-75, -20},
+						color     = reward_color,
+						life_time = 2.0,
+						active    = true,
+					}
+					spawn_level2_particles(&particles, drop.position + rl.Vector2{0, 14}, 24, reward_color, 180)
+				}
+			}
+
+			// Spaceship Reclaim Interaction
+			dist_to_ship := math.abs(player_pos.x - spaceship_pos.x)
+			if dist_to_ship < 90.0 && math.abs(player_pos.y - spaceship_pos.y) < 80.0 {
+				level4_enemies_remaining := false
+				for enemy in enemies do if enemy.alive do level4_enemies_remaining = true
+				for vehicle in vehicles do if vehicle.alive do level4_enemies_remaining = true
+				for alien in small_aliens do if alien.alive do level4_enemies_remaining = true
+
+				if level4_enemies_remaining {
+					if rl.IsKeyPressed(.E) {
+						floating_text = Level2_Floating_Text{
+							text      = "GATE LOCKED: ELIMINATE REMAINING ENEMIES",
+							position  = spaceship_pos + rl.Vector2{-180, -70},
+							color     = rl.Color{255, 100, 110, 255},
+							life_time = 2.0,
+							active    = true,
+						}
+					}
+				} else if rl.IsKeyPressed(.E) || dist_to_ship < 40.0 {
+					spaceship_reclaimed = true
+					spaceship_boarded = true
+					spaceship_takeoff_timer = 0.0
+					floating_text = Level2_Floating_Text{
+						text      = "SPACESHIP RECLAIMED!",
+						position  = spaceship_pos + rl.Vector2{-140, -60},
+						color     = rl.Color{80, 255, 180, 255},
+						life_time = 3.0,
+						active    = true,
+					}
+					spawn_level2_particles(&particles, spaceship_pos, 45, rl.Color{80, 240, 255, 255}, 240)
+				}
+			}
+		}
+
+		// -------------------------------------------------------------
+		// SPACESHIP BOARDED & TAKEOFF ESCAPE SEQUENCE
+		// -------------------------------------------------------------
+		if spaceship_boarded {
+			spaceship_takeoff_timer += dt
+			if spaceship_takeoff_timer > 0.8 {
+				// Ship elevates and launches diagonally into orbit
+				spaceship_velocity.x += 240.0 * dt
+				spaceship_velocity.y -= 300.0 * dt
+				spaceship_pos += spaceship_velocity * dt
+
+				// Thruster particles
+				thruster_left := spaceship_pos + rl.Vector2{-28, 18}
+				thruster_right := spaceship_pos + rl.Vector2{28, 18}
+				spawn_level2_particles(&particles, thruster_left, 3, rl.Color{255, 160, 40, 240}, 90)
+				spawn_level2_particles(&particles, thruster_right, 3, rl.Color{80, 220, 255, 240}, 90)
+			}
+
+			if spaceship_takeoff_timer > 2.5 && !mission_complete {
+				final_tex := load_texture_asset("final-alien.png")
+				defer rl.UnloadTexture(final_tex)
+				next_campaign := campaign_state_for_next_level(campaign^)
+				show_level_five_animation(
+					&next_campaign,
+					spaceship_texture,
+					player_texture,
+					shooting_texture,
+					environment_texture,
+					alien_texture,
+					vehicle_enemies_texture,
+					final_tex,
+				)
+				return
+			}
+		}
+
+		if mission_complete do mission_complete_timer += dt
+
+		// Camera Tracking
+		target_focus_x := player_pos.x
+		if spaceship_boarded do target_focus_x = spaceship_pos.x
+		cam_target_x := target_focus_x + (player_facing_left ? -80.0 : 80.0)
+		cam_target_x = clamp(cam_target_x, f32(SCREEN_W) / 2.0, LEVEL2_WORLD_WIDTH - f32(SCREEN_W) / 2.0)
+		camera.target.x += (cam_target_x - camera.target.x) * 5.0 * dt
+		camera.target.y = f32(SCREEN_H) / 2.0
+
+		update_supply_drops(supply_drops[:], dt)
+
+		if floating_text.active {
+			floating_text.position.y -= 25.0 * dt
+			floating_text.life_time -= dt
+			if floating_text.life_time <= 0 do floating_text.active = false
+		}
+
+		if !shop_open {
+			update_vehicle_enemies(&vehicles, &bullets, &particles, player_pos, camera.target.x, dt)
+		}
+
+		// -------------------------------------------------------------
+		// SMALL ALIENS AI: HUNT & PURSUE PLAYER DOWN THE CLIFFS
+		// -------------------------------------------------------------
+		if !shop_open {
+			for &sa in small_aliens {
+			if !sa.alive do continue
+
+			sa.hit_flash = math.max(sa.hit_flash - dt, 0.0)
+			sa.bite_cooldown = math.max(sa.bite_cooldown - dt, 0.0)
+			sa.walk_anim += dt * 10.0
+
+			// Target player X position
+			dir_x: f32 = player_pos.x < sa.position.x ? -1.0 : 1.0
+			sa.facing_left = dir_x < 0.0
+			sa.position.x += dir_x * sa.speed * dt
+
+			sa.position.y = sa.ground_y
+			sa.is_grounded = true
+
+			// Stay on the platform beneath the spawn point.
+			for platform in platforms {
+				if math.abs(platform.rect.y - (sa.ground_y + 16.0)) > 2.0 do continue
+				sa.position.x = clamp(
+					sa.position.x,
+					platform.rect.x + 18.0,
+					platform.rect.x + platform.rect.width - 18.0,
+				)
+				break
+			}
+
+			// Shoot at the player while within the screen/camera range.
+			dist_to_p := length(player_pos - sa.position)
+			if dist_to_p < 600.0 && campaign.health > 0 && !spaceship_boarded {
+				sa.fire_timer -= dt
+				if sa.fire_timer <= 0.0 {
+					sa.fire_timer = sa.fire_interval
+					play_shot_sound()
+					aim_dir := normalize(player_pos - sa.position)
+					bullet_spawn := sa.position + rl.Vector2{aim_dir.x * 18.0, aim_dir.y * 8.0}
+					for &b in bullets {
+						if b.active do continue
+						b = Level2_Bullet{
+							position   = bullet_spawn,
+							velocity   = aim_dir * 260.0,
+							damage     = 8,
+							is_enemy   = true,
+							is_vehicle = false,
+							active     = true,
+							life_time  = 0,
+						}
+						break
+					}
+					spawn_level2_particles(&particles, bullet_spawn, 4, rl.Color{255, 80, 140, 240}, 90)
+				}
+			}
+
+			// Melee bite attack on contact with player
+			if campaign.health > 0 && !spaceship_boarded {
+				p_dist := length(sa.position - player_pos)
+				if p_dist < 28.0 && sa.bite_cooldown <= 0.0 {
+					sa.bite_cooldown = 1.0
+					campaign.health = math.max(0, campaign.health - 8)
+					player_hit_flash = 0.25
+					spawn_level2_particles(&particles, sa.position, 10, rl.Color{255, 60, 60, 255}, 120)
+					sa.position.x -= dir_x * 20.0
+				}
+			}
+		}
+		}
+
+		// -------------------------------------------------------------
+		// CLIFF ALIENS UPDATE & ANGLED SNIPING
+		// -------------------------------------------------------------
+		if !shop_open {
+			for &e in enemies {
+			if !e.alive do continue
+			e.hit_flash = math.max(e.hit_flash - dt, 0.0)
+			e.walk_anim += dt * 6.0
+
+			move_step := e.speed * dt
+			if e.facing_left {
+				e.position.x -= move_step
+				if e.position.x <= e.patrol_min_x {
+					e.position.x = e.patrol_min_x
+					e.facing_left = false
+				}
+			} else {
+				e.position.x += move_step
+				if e.position.x >= e.patrol_max_x {
+					e.position.x = e.patrol_max_x
+					e.facing_left = true
+				}
+			}
+
+			// Angled cliff shooting AI
+			in_view := math.abs(e.position.x - camera.target.x) <= f32(SCREEN_W) / 2.0 + 50.0
+			if in_view && campaign.health > 0 && !spaceship_boarded {
+				e.fire_timer -= dt
+				if e.fire_timer <= 0.0 {
+					e.fire_timer = e.fire_interval
+					play_shot_sound()
+
+					aim_vec := normalize(player_pos - e.position)
+					bullet_spawn := e.position + rl.Vector2{aim_vec.x * 22.0, aim_vec.y * 10.0}
+
+					for &b in bullets {
+						if !b.active {
+							b = Level2_Bullet{
+								position  = bullet_spawn,
+								velocity  = aim_vec * 300.0,
+								damage    = 10,
+								is_enemy  = true,
+								active    = true,
+								life_time = 0,
+							}
+							break
+						}
+					}
+					spawn_level2_particles(&particles, bullet_spawn, 4, rl.Color{255, 60, 120, 240}, 100)
+				}
+			}
+		}
+		}
+
+		// -------------------------------------------------------------
+		// BULLETS UPDATE & MULTI-TARGET HIT RESOLUTION
+		// -------------------------------------------------------------
+		for &b in bullets {
+			if !b.active do continue
+			b.position += b.velocity * dt
+			b.life_time += dt
+
+			if b.position.x < -30 || b.position.x > LEVEL2_WORLD_WIDTH + 30 || b.life_time > 3.5 {
+				b.active = false
+				continue
+			}
+
+			// Wall collision
+			hit_platform := false
+			for p in platforms {
+				if rl.CheckCollisionPointRec(b.position, p.rect) {
+					hit_platform = true
+					break
+				}
+			}
+			if hit_platform {
+				b.active = false
+				spawn_level2_particles(&particles, b.position, 4, rl.Color{80, 220, 255, 200}, 80)
+				continue
+			}
+
+			// Player bullet collisions
+			if !b.is_enemy {
+				// vs Cliff Enemies
+				for &e in enemies {
+					if !e.alive do continue
+					alien_rect := rl.Rectangle{e.position.x - 24, e.position.y - 28, 48, 56}
+					if rl.CheckCollisionCircleRec(b.position, 6.0, alien_rect) {
+						b.active = false
+						e.health -= b.damage
+						e.hit_flash = 0.15
+						spawn_level2_particles(&particles, b.position, 8, rl.Color{255, 80, 160, 255}, 120)
+						if e.health <= 0 {
+							e.alive = false
+							campaign.score += 10
+							spawn_level2_particles(&particles, e.position, 22, rl.Color{255, 60, 140, 255}, 180)
+						}
+						break
+					}
+				}
+				if !b.active do continue
+
+				// vs Small Aliens
+				for &sa in small_aliens {
+					if !sa.alive do continue
+					sa_rect := rl.Rectangle{sa.position.x - 16, sa.position.y - 16, 32, 32}
+					if rl.CheckCollisionCircleRec(b.position, 6.0, sa_rect) {
+						b.active = false
+						sa.health -= b.damage
+						sa.hit_flash = 0.15
+						spawn_level2_particles(&particles, b.position, 6, rl.Color{130, 255, 60, 255}, 110)
+						if sa.health <= 0 {
+							sa.alive = false
+							campaign.score += 10
+							spawn_level2_particles(&particles, sa.position, 16, rl.Color{140, 255, 70, 255}, 160)
+						}
+						break
+					}
+				}
+				if !b.active do continue
+
+				// vs Vehicle Aliens
+				for &v in vehicles {
+					if !v.alive do continue
+					v_rect := rl.Rectangle{v.position.x - 36, v.position.y - 28, 72, 56}
+					if rl.CheckCollisionCircleRec(b.position, 8.0, v_rect) {
+						b.active = false
+						v.health -= b.damage
+						v.hit_flash = 0.18
+						spawn_level2_particles(&particles, b.position, 10, rl.Color{255, 180, 40, 255}, 140)
+						if v.health <= 0 {
+							v.alive = false
+							campaign.score += 50
+							spawn_level2_particles(&particles, v.position, 38, rl.Color{255, 140, 30, 255}, 280)
+						}
+						break
+					}
+				}
+				if !b.active do continue
+
+			} else {
+				// Enemy bullet vs Player
+				if campaign.health > 0 && !spaceship_boarded {
+					player_rect := rl.Rectangle{player_pos.x - 16, player_pos.y - 26, 32, 52}
+					if rl.CheckCollisionCircleRec(b.position, 5.0, player_rect) {
+						b.active = false
+						campaign.health = math.max(0, campaign.health - b.damage)
+						player_hit_flash = 0.22
+						spawn_level2_particles(&particles, b.position, 10, rl.Color{255, 70, 70, 255}, 140)
+					}
+				}
+			}
+		}
+
+		// Particles update
+		for &p in particles {
+			if !p.active do continue
+			p.position += p.velocity * dt
+			p.life_time += dt
+			if p.life_time >= p.max_life do p.active = false
+		}
+
+		// =============================================================
+		// RENDERING
+		// =============================================================
+		} // end if !is_paused
+
+		rl.BeginDrawing()
+		rl.ClearBackground(rl.Color{10, 14, 26, 255})
+
+		// Background: Blood Moon and Mountain Skyline
+		moon_x := 720.0 - (camera.target.x - f32(SCREEN_W) / 2.0) * 0.08
+		draw_level2_moon(moon_x, 130, 92)
+		draw_level2_skyline(camera.target.x)
+
+		rl.BeginMode2D(camera)
+
+		// Platforms & Cliffs
+		draw_level2_platforms(platforms[:], environment_texture)
+		draw_level2_communication_disk(map_data.checkpoint_pos.x, map_data.checkpoint_pos.y, total_time, disc_activated)
+		for &drop in supply_drops do draw_level2_supply_drop(&drop, total_time, 4)
+		rl.DrawRectangle(i32(map_data.shop_pos.x - 70), i32(map_data.shop_pos.y - 90), 140, 36, rl.Color{18, 28, 48, 235})
+		rl.DrawRectangleLinesEx(
+			rl.Rectangle{map_data.shop_pos.x - 70, map_data.shop_pos.y - 90, 140, 36},
+			2,
+			rl.Color{70, 220, 190, 255},
+		)
+		rl.DrawText("SHOP [E]", i32(map_data.shop_pos.x - 38), i32(map_data.shop_pos.y - 82), 16, rl.Color{100, 255, 220, 255})
+
+		// Draw Stationed Cliff Aliens
+		for e in enemies {
+			if !e.alive do continue
+			wobble_y := f32(math.sin(f64(e.walk_anim))) * 2.0
+			dest_pos := e.position + rl.Vector2{0, wobble_y}
+
+			alien_source := rl.Rectangle{0, 0, f32(alien_texture.width), f32(alien_texture.height)}
+			if e.facing_left do alien_source.width = -alien_source.width
+			dest_rect := rl.Rectangle{dest_pos.x, dest_pos.y, 60, 60}
+			tint := e.hit_flash > 0 ? rl.Color{255, 140, 140, 255} : rl.WHITE
+
+			rl.DrawTexturePro(alien_texture, alien_source, dest_rect, rl.Vector2{30, 30}, 0, tint)
+
+			rl.DrawRectangle(i32(e.position.x - 16), i32(e.position.y - 36), 32, 4, rl.Color{20, 20, 30, 200})
+			health_w := i32(32.0 * (f32(e.health) / 25.0))
+			if health_w > 0 do rl.DrawRectangle(i32(e.position.x - 16), i32(e.position.y - 36), health_w, 4, rl.Color{240, 60, 110, 255})
+		}
+
+		draw_vehicle_enemies(vehicles[:], vehicle_enemies_texture)
+
+		// Draw Small Swarming Aliens
+		for sa in small_aliens {
+			if !sa.alive do continue
+			sa_source := rl.Rectangle{0, 0, f32(alien_texture.width), f32(alien_texture.height)}
+			if sa.facing_left do sa_source.width = -sa_source.width
+			sa_dest := rl.Rectangle{sa.position.x, sa.position.y, 34, 34}
+			sa_tint := sa.hit_flash > 0 ? rl.Color{255, 120, 120, 255} : rl.Color{255, 160, 80, 255}
+			rl.DrawTexturePro(alien_texture, sa_source, sa_dest, rl.Vector2{17, 17}, 0, sa_tint)
+		}
+
+		// Draw Player Spaceship resting on cliff
+		ship_source := rl.Rectangle{0, 0, f32(spaceship_texture.width), f32(spaceship_texture.height)}
+		ship_rect := rl.Rectangle{spaceship_pos.x, spaceship_pos.y, 86, 86}
+		rl.DrawTexturePro(spaceship_texture, ship_source, ship_rect, rl.Vector2{43, 43}, 0, rl.WHITE)
+
+		// Spaceship landing gear & beacon
+		if !spaceship_boarded {
+			beacon_pulse := u8(180 + i32(math.sin(f64(total_time * 6.0)) * 60.0))
+			rl.DrawCircleLines(i32(spaceship_pos.x), i32(spaceship_pos.y), 50, rl.Color{80, 255, 180, beacon_pulse})
+			rl.DrawText("RECLAIM SHIP", i32(spaceship_pos.x - 48), i32(spaceship_pos.y - 55), 13, rl.Color{80, 255, 180, 255})
+		}
+
+		// Draw Bullets
+		for b in bullets {
+			if !b.active do continue
+			if b.is_enemy {
+				if b.is_vehicle {
+					// Heavy Plasma Bolt
+					rl.DrawCircle(i32(b.position.x), i32(b.position.y), 8, rl.Color{255, 120, 30, 255})
+					rl.DrawCircle(i32(b.position.x), i32(b.position.y), 4, rl.WHITE)
+				} else {
+					rl.DrawRectangleV(b.position - rl.Vector2{7, 3}, rl.Vector2{14, 6}, rl.Color{255, 60, 130, 255})
+				}
+			} else {
+				rl.DrawRectangleV(b.position - rl.Vector2{8, 3}, rl.Vector2{16, 6}, rl.Color{70, 220, 255, 255})
+				rl.DrawRectangleLinesEx(rl.Rectangle{b.position.x - 8, b.position.y - 3, 16, 6}, 1, rl.WHITE)
+			}
+		}
+
+		// Draw Particles
+		for p in particles {
+			if !p.active do continue
+			alpha := u8(255.0 * (1.0 - p.life_time / p.max_life))
+			rl.DrawCircle(i32(p.position.x), i32(p.position.y), p.size, rl.Color{p.color.r, p.color.g, p.color.b, alpha})
+		}
+
+		if laser_flash_timer > 0 {
+			draw_laser_beam(player_pos.x, laser_beam_y)
+		}
+
+		// Draw Player
+		if campaign.health > 0 && !spaceship_boarded {
+			active_player_tex := player_texture
+			if shoot_sprite_timer > 0 do active_player_tex = shooting_texture
+
+			p_source := rl.Rectangle{0, 0, f32(active_player_tex.width), f32(active_player_tex.height)}
+			if player_facing_left do p_source.width = -p_source.width
+			p_dest := rl.Rectangle{player_pos.x, player_pos.y, 64, 64}
+			p_tint := player_hit_flash > 0 ? rl.Color{255, 120, 120, 255} : rl.WHITE
+			rl.DrawTexturePro(active_player_tex, p_source, p_dest, rl.Vector2{32, 32}, 0, p_tint)
+		}
+
+		if floating_text.active {
+			c_str := strings.clone_to_cstring(floating_text.text, context.temp_allocator)
+			rl.DrawText(c_str, i32(floating_text.position.x), i32(floating_text.position.y), 18, floating_text.color)
+		}
+
+		rl.EndMode2D()
+
+		// SCREEN SPACE HUD
+		draw_campaign_hud(campaign, show_disc = true, disc_activated = disc_activated)
+
+		if shop_open {
+			draw_level_shop_overlay(campaign, "ORBIT SHOP", "Spend score safely before the checkpoint", shop_message)
+		}
+
+		// Game Over Screen
+		draw_mission_failed_overlay(campaign, respawn_prompt = "Press [R] to Respawn at Cliff")
+
+		if is_paused do draw_pause_screen(&is_paused)
+
+		rl.EndDrawing()
+	}
+}
+
+// --- From src/level4_boss.odin ---
+// =========================================================================
+// LEVEL 5: OPEN SPACE — SUBWAY SURFER LANES, FINAL BOSS, SANCTUARY PLANET
+// =========================================================================
+
+LEVEL5_WORLD_WIDTH  :: f32(5600.0)
+LEVEL5_WORLD_HEIGHT :: f32(700.0)
+LEVEL5_PLANET_POS   :: rl.Vector2{5100.0, 350.0}
+LEVEL5_BOSS_SPAWN   :: rl.Vector2{4350.0, 350.0}
+LEVEL5_PLAYER_START :: rl.Vector2{250.0, 350.0}
+LEVEL5_BOSS_MAX_HP  :: i32(500)
+ensure_level5_fuel :: proc(campaign: ^Campaign_State) {
+	if campaign.fuel <= 0 do campaign.fuel = 100.0
+}
+
+// 5 horizontal lanes (y positions of their centres)
+LEVEL5_LANE_Y0 :: f32(110.0)
+LEVEL5_LANE_Y1 :: f32(230.0)
+LEVEL5_LANE_Y2 :: f32(350.0)
+LEVEL5_LANE_Y3 :: f32(470.0)
+LEVEL5_LANE_Y4 :: f32(590.0)
+LEVEL5_LANES :: [5]f32{110.0, 230.0, 350.0, 470.0, 590.0}
+
+Level5_Obstacle_Kind :: enum {
+	Asteroid,
+	Mine,
+	LaserGate,
+}
+
+Level5_Obstacle :: struct {
+	kind:        Level5_Obstacle_Kind,
+	position:    rl.Vector2,
+	velocity:    rl.Vector2,
+	radius:      f32,
+	rotation:    f32,
+	rot_speed:   f32,
+	active:      bool,
+}
+
+Level5_Alien :: struct {
+	position:      rl.Vector2,
+	velocity:      rl.Vector2,
+	health:        i32,
+	alive:         bool,
+	fire_timer:    f32,
+	fire_interval: f32,
+	walk_anim:     f32,
+	hit_flash:     f32,
+}
+
+Level5_Boss :: struct {
+	position:        rl.Vector2,
+	velocity:        rl.Vector2,
+	health:          i32,
+	max_hp:          i32,
+	alive:           bool,
+	hit_flash:       f32,
+	charge_timer:    f32,
+	is_charging:     bool,
+	charge_dir:      f32,
+	move_timer:      f32,
+	bullet_timer:    f32,
+	bullet_interval: f32,
+	phase:           i32,
+}
+
+Level5_Bullet :: struct {
+	position:  rl.Vector2,
+	velocity:  rl.Vector2,
+	damage:    i32,
+	is_enemy:  bool,
+	active:    bool,
+	life_time: f32,
+}
+
+Level5_Particle :: struct {
+	position:  rl.Vector2,
+	velocity:  rl.Vector2,
+	color:     rl.Color,
+	size:      f32,
+	life_time: f32,
+	max_life:  f32,
+	active:    bool,
+}
+
+// -------------------------------------------------------------------------
+// Helpers
+// -------------------------------------------------------------------------
+
+spawn_l5_particles :: proc(
+	particles: ^[256]Level5_Particle,
+	pos: rl.Vector2,
+	count: int,
+	color: rl.Color,
+	speed: f32,
+) {
+	spawned := 0
+	for i in 0 ..< 256 {
+		if particles[i].active do continue
+		if spawned >= count do break
+		angle := f32(rl.GetRandomValue(0, 628)) * 0.01
+		vel_speed := speed * (0.4 + f32(rl.GetRandomValue(0, 60)) * 0.01)
+		particles[i] = Level5_Particle{
+			position  = pos,
+			velocity  = rl.Vector2{math.cos(angle) * vel_speed, math.sin(angle) * vel_speed},
+			color     = color,
+			size      = 2.5 + f32(rl.GetRandomValue(0, 30)) * 0.1,
+			life_time = 0.6 + f32(rl.GetRandomValue(0, 60)) * 0.01,
+			max_life  = 0.6 + f32(rl.GetRandomValue(0, 60)) * 0.01,
+			active    = true,
+		}
+		spawned += 1
+	}
+}
+
+update_l5_particles :: proc(particles: ^[256]Level5_Particle, dt: f32) {
+	for i in 0 ..< 256 {
+		p := &particles[i]
+		if !p.active do continue
+		p.position  += p.velocity * dt
+		p.velocity  *= 0.92
+		p.life_time -= dt
+		if p.life_time <= 0 do p.active = false
+	}
+}
+
+spawn_l5_obstacle_wave :: proc(obstacles: ^[64]Level5_Obstacle, cam_right: f32) {
+	// Level 5: rocks, virus mines, and laser gates are disabled.
+	for i in 0 ..< 64 do obstacles[i].active = false
+}
+
+spawn_l5_alien_enemy :: proc(aliens: ^[32]Level5_Alien, cam_right: f32) {
+	lanes := [5]f32{LEVEL5_LANE_Y0, LEVEL5_LANE_Y1, LEVEL5_LANE_Y2, LEVEL5_LANE_Y3, LEVEL5_LANE_Y4}
+	lane := rl.GetRandomValue(0, 4)
+	y    := lanes[lane]
+	for i in 0 ..< 32 {
+		if !aliens[i].alive {
+			aliens[i] = Level5_Alien{
+				position     = rl.Vector2{cam_right + f32(rl.GetRandomValue(100, 350)), y},
+				velocity     = rl.Vector2{-55.0 - f32(rl.GetRandomValue(0, 30)), 0},
+				health       = 30,
+				alive        = true,
+				fire_timer   = f32(rl.GetRandomValue(60, 180)) * 0.01,
+				fire_interval = 1.5 + f32(rl.GetRandomValue(0, 100)) * 0.01,
+				walk_anim    = 0,
+				hit_flash    = 0,
+			}
+			break
+		}
+	}
+}
+
+fire_l5_bullet :: proc(
+	bullets: ^[128]Level5_Bullet,
+	pos: rl.Vector2,
+	vel: rl.Vector2,
+	damage: i32,
+	is_enemy: bool,
+) {
+	for i in 0 ..< 128 {
+		if bullets[i].active do continue
+		bullets[i] = Level5_Bullet{
+			position  = pos,
+			velocity  = vel,
+			damage    = damage,
+			is_enemy  = is_enemy,
+			active    = true,
+			life_time = 4.0,
+		}
+		return
+	}
+}
+
+update_l5_bullets :: proc(bullets: ^[128]Level5_Bullet, dt: f32) {
+	for i in 0 ..< 128 {
+		b := &bullets[i]
+		if !b.active do continue
+		b.position  += b.velocity * dt
+		b.life_time -= dt
+		if b.life_time <= 0 do b.active = false
+	}
+}
+
+// =========================================================================
+// MAIN LEVEL 5 ENTRY POINT
+// =========================================================================
+
+show_level_five_animation :: proc(
+	campaign: ^Campaign_State,
+	spaceship_texture, player_texture, shooting_texture, environment_texture, alien_texture: rl.Texture2D,
+	vehicle_enemies_texture: rl.Texture2D = rl.Texture2D{},
+	final_alien_texture: rl.Texture2D = rl.Texture2D{},
+) {
+	ensure_level5_fuel(campaign)
+
+	// --- State ---
+	player_pos      := LEVEL5_PLAYER_START
+	player_vel      := rl.Vector2{0, 0}
+	player_radius   := f32(24.0)
+	player_hit_flash  : f32 = 0
+	player_invincible : f32 = 0
+	smoke_effect: Smoke_Effect
+	smoke_player := data.Player_Entity{}
+
+	total_time      : f32 = 0
+	shoot_cooldown  : f32 = 0
+	camera_x        : f32 = 0
+	laser_flash_timer : f32 = 0
+	laser_beam_y      : f32 = 0
+
+	// Boss
+	boss := Level5_Boss{
+		position        = LEVEL5_BOSS_SPAWN,
+		health          = LEVEL5_BOSS_MAX_HP,
+		max_hp          = LEVEL5_BOSS_MAX_HP,
+		alive           = true,
+		bullet_interval = 1.2,
+		phase           = 1,
+	}
+	boss_defeated := false
+
+	// Arrays
+	obstacles  : [64]Level5_Obstacle
+	aliens     : [32]Level5_Alien
+	bullets    : [128]Level5_Bullet
+	particles  : [256]Level5_Particle
+
+	// Spawn timers
+	obs_wave_timer    : f32 = 0
+	obs_wave_interval : f32 = 2.5
+	alien_spawn_timer : f32 = 0
+	alien_spawn_interval : f32 = 3.5
+
+	// Victory
+	victory       := false
+	victory_timer : f32 = 0
+	is_paused := false
+
+	PLAYER_SPEED   :: f32(260.0)
+	SHOOT_INTERVAL :: f32(0.18)
+
+	for !rl.WindowShouldClose() {
+		dt := rl.GetFrameTime()
+		if rl.IsKeyPressed(.P) && campaign.health > 0 && !victory {
+			is_paused = !is_paused
+		}
+		if is_paused do dt = 0
+
+		// --- ESC exits ---
+		if rl.IsKeyPressed(.ESCAPE) do return
+
+		// --- Respawn ---
+		if campaign.health <= 0 {
+			if rl.IsKeyPressed(.R) && campaign.lives > 0 {
+				campaign.health    = 100
+				campaign.life_lost = false
+				player_pos         = LEVEL5_PLAYER_START
+				player_vel         = rl.Vector2{0, 0}
+				player_invincible  = 2.0
+			}
+		}
+
+		// --- Victory screen ---
+		if victory {
+			victory_timer += dt
+			rl.BeginDrawing()
+			rl.ClearBackground(rl.Color{5, 8, 18, 255})
+			draw_level5_space_background(camera_x, 0, total_time)
+			draw_level5_victory_screen(campaign, total_time)
+
+		rl.EndDrawing()
+			if victory_timer > 1.5 && (rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.ESCAPE)) {
+				return
+			}
+			continue
+		}
+
+		// -------------------------------------------------------------------------
+		// GAMEPLAY UPDATE
+		// -------------------------------------------------------------------------
+		if !is_paused {
+		total_time += dt
+		if campaign.health > 0 {
+			// MOVEMENT — WASD
+			move := rl.Vector2{0, 0}
+			if rl.IsKeyDown(.W) || rl.IsKeyDown(.UP)    do move.y -= 1
+			if rl.IsKeyDown(.S) || rl.IsKeyDown(.DOWN)  do move.y += 1
+			if rl.IsKeyDown(.D) || rl.IsKeyDown(.RIGHT) do move.x += 1
+			if rl.IsKeyDown(.A) || rl.IsKeyDown(.LEFT)  do move.x -= 1
+
+			move_len := math.sqrt(move.x*move.x + move.y*move.y)
+			if move_len > 0.001 {
+				if campaign.fuel > 0 {
+					move.x /= move_len
+					move.y /= move_len
+					campaign.fuel = math.max(campaign.fuel - 22.0 * dt, 0.0)
+				} else {
+					move.x = 0
+					move_len = math.abs(move.y)
+					if move_len > 0.001 {
+						move.y /= move_len
+					} else {
+						move.y = 0
+					}
+				}
+			}
+
+			// Boss proximity gravity/drag field: smoothly slows spaceship when close to final boss
+			thrust_scale : f32 = 1.0
+			// Stronger damping while thrusting; coast gently after releasing controls.
+			vel_damping  : f32 = move_len > 0.001 ? 0.85 : 0.995
+			if boss.alive {
+				BOSS_SLOW_RADIUS :: f32(280.0)
+				BOSS_CORE_RADIUS :: f32(92.0) // player_radius (24) + boss radius (68)
+				pdx := player_pos.x - boss.position.x
+				pdy := player_pos.y - boss.position.y
+				pdist := math.sqrt(pdx*pdx + pdy*pdy)
+				if pdist < BOSS_SLOW_RADIUS {
+					prox := clamp((BOSS_SLOW_RADIUS - pdist) / (BOSS_SLOW_RADIUS - BOSS_CORE_RADIUS), 0.0, 1.0)
+					smooth_prox := prox * prox * (3.0 - 2.0 * prox)
+					thrust_scale = 1.0 - 0.65 * smooth_prox
+					vel_damping  = 0.85 - 0.14 * smooth_prox
+
+					// Soft outward velocity push when very close so ship doesn't clip/glitch into boss
+					if pdist < BOSS_CORE_RADIUS + 30.0 && pdist > 0.001 {
+						push_strength := (1.0 - clamp((pdist - BOSS_CORE_RADIUS) / 30.0, 0.0, 1.0)) * 520.0
+						player_vel.x += (pdx / pdist) * push_strength * dt
+						player_vel.y += (pdy / pdist) * push_strength * dt
+					}
+
+					if rl.GetRandomValue(0, 100) < 35 {
+						spawn_l5_particles(&particles, player_pos, 1, rl.Color{180, 90, 255, 200}, 45)
+					}
+				}
+			}
+
+			player_vel += move * PLAYER_SPEED * thrust_scale * dt * 8.0
+			player_vel *= vel_damping
+			player_pos += player_vel * dt
+			player_pos.x = clamp(player_pos.x, player_radius, LEVEL5_WORLD_WIDTH  - player_radius)
+			player_pos.y = clamp(player_pos.y, player_radius, LEVEL5_WORLD_HEIGHT - player_radius)
+
+			// Camera tracking
+			desired_cam_x := player_pos.x - f32(SCREEN_W) * 0.3
+			desired_cam_x  = clamp(desired_cam_x, 0, LEVEL5_WORLD_WIDTH - f32(SCREEN_W))
+			camera_x      += (desired_cam_x - camera_x) * 4.0 * dt
+
+			// SHOOTING
+			shoot_cooldown = math.max(0.0, shoot_cooldown - dt)
+			laser_flash_timer = math.max(0.0, laser_flash_timer - dt)
+			if rl.IsKeyDown(.SPACE) && shoot_cooldown <= 0 && campaign.ammo > 0 {
+				shoot_cooldown = SHOOT_INTERVAL
+				campaign.ammo -= 1
+				play_shot_sound()
+				fire_l5_bullet(
+					&bullets,
+					player_pos + rl.Vector2{player_radius, 0},
+					rl.Vector2{600, 0},
+					20,
+					false,
+				)
+			}
+
+			// ORBITAL LASER: KEY "L"
+			if rl.IsKeyPressed(.L) && campaign.lasers > 0 {
+				campaign.lasers -= 1
+				laser_flash_timer = 0.4
+				laser_beam_y = player_pos.y
+				play_shot_sound()
+				spawn_l5_particles(&particles, player_pos, 25, rl.Color{255, 240, 100, 255}, 200)
+
+				for i in 0 ..< 32 {
+					al := &aliens[i]
+					if al.alive && math.abs(al.position.y - laser_beam_y) < 55.0 {
+						al.alive = false
+						al.health = 0
+						campaign.score += 10
+						spawn_l5_particles(&particles, al.position, 24, rl.Color{255, 80, 140, 255}, 180)
+					}
+				}
+
+
+			}
+
+			// OBSTACLE WAVE SPAWN
+			obs_wave_timer += dt
+			if obs_wave_timer >= obs_wave_interval {
+				obs_wave_timer    = 0
+				obs_wave_interval = 2.0 + f32(rl.GetRandomValue(0, 20)) * 0.1
+				if player_pos.x < LEVEL5_BOSS_SPAWN.x - 400 {
+					spawn_l5_obstacle_wave(&obstacles, camera_x + f32(SCREEN_W))
+				}
+			}
+
+			// ALIEN SPAWN
+			alien_spawn_timer += dt
+			if alien_spawn_timer >= alien_spawn_interval {
+				alien_spawn_timer    = 0
+				alien_spawn_interval = 3.0 + f32(rl.GetRandomValue(0, 20)) * 0.1
+				if player_pos.x < LEVEL5_BOSS_SPAWN.x - 300 {
+					spawn_l5_alien_enemy(&aliens, camera_x + f32(SCREEN_W))
+				}
+			}
+
+			// UPDATE OBSTACLES
+			for i in 0 ..< 64 {
+				obs := &obstacles[i]
+				if !obs.active do continue
+				obs.position += obs.velocity * dt
+				obs.rotation += obs.rot_speed * dt
+				if obs.position.x < camera_x - 200 {
+					obs.active = false
+					continue
+				}
+				if player_invincible > 0 do continue
+				hit_rad := obs.kind == .LaserGate ? f32(30.0) : obs.radius
+				dx   := player_pos.x - obs.position.x
+				dy   := player_pos.y - obs.position.y
+				dist := math.sqrt(dx*dx + dy*dy)
+				if dist < player_radius + hit_rad - 6 {
+					obs.active       = false
+					campaign.health -= 15
+					player_hit_flash  = 0.4
+					player_invincible = 1.0
+					spawn_l5_particles(&particles, player_pos, 20, rl.Color{255, 100, 50, 255}, 120)
+				}
+			}
+
+			// UPDATE ALIENS
+			for i in 0 ..< 32 {
+				al := &aliens[i]
+				if !al.alive do continue
+				al.position  += al.velocity * dt
+				al.walk_anim += dt * 8.0
+				al.hit_flash  = math.max(0.0, al.hit_flash - dt)
+				if al.position.x < camera_x - 200 do al.alive = false
+
+				al.fire_timer += dt
+				if al.fire_timer >= al.fire_interval {
+					al.fire_timer = 0
+					play_shot_sound()
+					fdx := player_pos.x - al.position.x
+					fdy := player_pos.y - al.position.y
+					flen := math.sqrt(fdx*fdx + fdy*fdy)
+					if flen > 0.001 {
+						spd : f32 = 220
+						fire_l5_bullet(&bullets, al.position, rl.Vector2{fdx/flen*spd, fdy/flen*spd}, 10, true)
+					}
+				}
+
+				if player_invincible <= 0 {
+					dx   := player_pos.x - al.position.x
+					dy   := player_pos.y - al.position.y
+					dist := math.sqrt(dx*dx + dy*dy)
+					if dist < player_radius + 22 {
+						campaign.health  -= 8
+						player_hit_flash  = 0.3
+						player_invincible = 0.8
+						al.alive = false
+						spawn_l5_particles(&particles, al.position, 18, rl.Color{255, 80, 80, 255}, 100)
+					}
+				}
+			}
+
+			// UPDATE BULLETS
+			update_l5_bullets(&bullets, dt)
+
+			// PLAYER BULLETS vs ALIENS
+			for bi in 0 ..< 128 {
+				b := &bullets[bi]
+				if !b.active || b.is_enemy do continue
+				for ai in 0 ..< 32 {
+					al := &aliens[ai]
+					if !al.alive do continue
+					dx   := b.position.x - al.position.x
+					dy   := b.position.y - al.position.y
+					dist := math.sqrt(dx*dx + dy*dy)
+					if dist < 24 {
+						b.active   = false
+						al.health -= b.damage
+						al.hit_flash = 0.25
+						if al.health <= 0 {
+							al.alive = false
+							campaign.score += 10
+							spawn_l5_particles(&particles, al.position, 25, rl.Color{80, 255, 150, 255}, 130)
+						}
+						break
+					}
+				}
+			}
+
+			// PLAYER BULLETS vs BOSS
+			if boss.alive {
+				for bi in 0 ..< 128 {
+					b := &bullets[bi]
+					if !b.active || b.is_enemy do continue
+					dx   := b.position.x - boss.position.x
+					dy   := b.position.y - boss.position.y
+					dist := math.sqrt(dx*dx + dy*dy)
+					if dist < 72 {
+						b.active      = false
+						boss.health  -= b.damage
+						boss.hit_flash = 0.25
+						if boss.health <= 0 {
+							boss.alive    = false
+							boss_defeated = true
+							campaign.score += 500
+							spawn_l5_particles(&particles, boss.position, 80, rl.Color{200, 80, 255, 255}, 200)
+						}
+						break
+					}
+				}
+			}
+
+			// ENEMY BULLETS vs PLAYER
+			if player_invincible <= 0 {
+				for bi in 0 ..< 128 {
+					b := &bullets[bi]
+					if !b.active || !b.is_enemy do continue
+					dx   := b.position.x - player_pos.x
+					dy   := b.position.y - player_pos.y
+					dist := math.sqrt(dx*dx + dy*dy)
+					if dist < player_radius + 5 {
+						b.active        = false
+						campaign.health -= b.damage
+						player_hit_flash  = 0.3
+						player_invincible = 0.6
+						spawn_l5_particles(&particles, player_pos, 12, rl.Color{255, 80, 80, 255}, 90)
+						break
+					}
+				}
+			}
+
+			if boss.alive {
+				boss.hit_flash = math.max(0.0, boss.hit_flash - dt)
+				bdx := player_pos.x - boss.position.x
+				bdy := player_pos.y - boss.position.y
+				boss_dist := math.sqrt(bdx*bdx + bdy*bdy)
+
+				if boss_dist < player_radius + 68.0 && player_invincible <= 0 {
+					campaign.health = 0
+					player_hit_flash = 0.5
+				}
+
+				if boss_dist < 1200 { 
+
+					// Float to player Y
+					boss.position.y += (player_pos.y - boss.position.y) * 1.2 * dt
+					boss.position.y  = clamp(boss.position.y, 60, LEVEL5_WORLD_HEIGHT - 60)
+
+					// Charge lunge (velocity-based, no snap/teleport)
+					charge_interval := f32(6.0)
+					if !boss.is_charging {
+						boss.charge_timer += dt
+						if boss.charge_timer >= charge_interval {
+							boss.charge_timer = 0
+							boss.is_charging  = true
+							boss.charge_dir   = player_pos.x < boss.position.x ? -1 : 1
+						}
+					}
+
+					if boss.is_charging {
+						target_vx := boss.charge_dir * 300.0
+						boss.velocity.x += (target_vx - boss.velocity.x) * math.min(1.0, 6.0 * dt)
+
+						passed_player := (boss.charge_dir < 0 && boss.position.x <= player_pos.x + 80) ||
+						                 (boss.charge_dir > 0 && boss.position.x >= player_pos.x - 80)
+						too_far       := math.abs(boss.position.x - LEVEL5_BOSS_SPAWN.x) > 500
+						if passed_player || too_far {
+							boss.is_charging = false
+						}
+
+						if player_invincible <= 0 {
+							cb_dx := boss.position.x - player_pos.x
+							cb_dy := boss.position.y - player_pos.y
+							cb_dist := math.sqrt(cb_dx*cb_dx + cb_dy*cb_dy)
+							if cb_dist < player_radius + 68 {
+								campaign.health  = 0
+								player_hit_flash  = 0.5
+								player_invincible = 1.2
+								boss.is_charging  = false
+								boss.velocity.x   = -boss.charge_dir * 160.0
+							}
+						}
+					} else {
+						// Smoothly glide back toward anchor X using velocity instead of snapping
+						return_dx := LEVEL5_BOSS_SPAWN.x - boss.position.x
+						target_vx := clamp(return_dx * 1.8, -220.0, 220.0)
+						boss.velocity.x += (target_vx - boss.velocity.x) * math.min(1.0, 4.0 * dt)
+					}
+
+					boss.position.x += boss.velocity.x * dt
+					boss.position.x  = clamp(boss.position.x, 120, LEVEL5_WORLD_WIDTH - 120)
+
+					// Bullet spray
+					boss.bullet_timer += dt
+					if boss.bullet_timer >= boss.bullet_interval {
+						boss.bullet_timer = 0
+						play_shot_sound()
+						spread_count := 3
+						for si in 0 ..< spread_count {
+							base_angle := math.atan2(player_pos.y - boss.position.y, player_pos.x - boss.position.x)
+							offset     := (f32(si) - f32(spread_count) / 2.0) * 0.22
+							angle      := base_angle + offset
+							spd        : f32 = 200
+							fire_l5_bullet(
+								&bullets,
+								boss.position,
+								rl.Vector2{math.cos(angle) * spd, math.sin(angle) * spd},
+								18,
+								true,
+							)
+						}
+					}
+				}
+			}
+
+			// TIMER DECAY
+			player_hit_flash  = math.max(0.0, player_hit_flash - dt)
+			player_invincible = math.max(0.0, player_invincible - dt)
+
+			// LIVES
+			if campaign.health <= 0 && !campaign.life_lost {
+				campaign.lives    -= 1
+				campaign.life_lost = true
+			}
+			if campaign.health > 0 do campaign.life_lost = false
+
+			update_l5_particles(&particles, dt)
+
+			// VICTORY CHECK
+			if boss_defeated {
+				vdx  := player_pos.x - LEVEL5_PLANET_POS.x
+				vdy  := player_pos.y - LEVEL5_PLANET_POS.y
+				vdist := math.sqrt(vdx*vdx + vdy*vdy)
+				if vdist < 200 {
+					victory = true
+				}
+			}
+		} // end if campaign.health > 0
+
+		// Reuse Level 1's exhaust effect for the Level 5 ship.
+		smoke_player.position = player_pos
+		smoke_player.rotation = 0.0
+		smoke_player.moving = math.sqrt(player_vel.x*player_vel.x + player_vel.y*player_vel.y) > 8.0
+		update_smoke(&smoke_effect, &smoke_player, dt)
+
+		// -------------------------------------------------------------------------
+		// DRAW
+		// -------------------------------------------------------------------------
+		} // end if !is_paused
+
+		rl.BeginDrawing()
+		rl.ClearBackground(rl.Color{5, 8, 18, 255})
+
+		cam_offset := rl.Vector2{-camera_x, 0}
+
+		draw_level5_space_background(camera_x, 0, total_time)
+
+		planet_screen := LEVEL5_PLANET_POS + cam_offset
+		draw_level5_planet(planet_screen, total_time)
+
+		// Lane guide lines (subtle)
+		for lane_y in LEVEL5_LANES {
+			rl.DrawLineEx(
+				rl.Vector2{0, lane_y},
+				rl.Vector2{f32(SCREEN_W), lane_y},
+				1.0,
+				rl.Color{40, 55, 80, 50},
+			)
+		}
+
+		// Obstacles (screen-space)
+		// Aliens (screen-space)
+		for al in aliens {
+			if !al.alive do continue
+			draw_l5_alien(al.position + cam_offset, al.hit_flash, al.health, alien_texture)
+		}
+
+		// Boss (screen-space)
+		if boss.alive {
+			boss_screen_x := boss.position.x - camera_x
+			if boss_screen_x < f32(SCREEN_W) + 300 && boss_screen_x > -300 {
+				draw_level5_final_boss(
+					boss.position + cam_offset,
+					final_alien_texture,
+					boss.health,
+					boss.max_hp,
+					boss.hit_flash,
+					total_time,
+					boss.is_charging,
+				)
+			}
+		}
+
+		// Bullets (screen-space)
+		for b in bullets {
+			if !b.active do continue
+
+			screen_pos := b.position + cam_offset
+
+			if b.is_enemy {
+				rl.DrawCircleV(screen_pos, 5.0, rl.Color{255, 80, 80, 255})
+				rl.DrawCircleV(screen_pos, 3.0, rl.Color{255, 200, 100, 255})
+			} else {
+				rl.DrawLineEx(
+					screen_pos,
+					screen_pos + rl.Vector2{18, 0},
+					3.5,
+					rl.Color{80, 220, 255, 255},
+				)
+			}
+		}
+
+
+		// Particles (screen-space)
+		for pi in 0 ..< 256 {
+			p := particles[pi]
+			if !p.active do continue
+			alpha := u8(255.0 * math.max(0.0, p.life_time / p.max_life))
+			rl.DrawCircleV(p.position + cam_offset, p.size, rl.Color{p.color.r, p.color.g, p.color.b, alpha})
+		}
+
+		// Laser beam (screen-space)
+		if laser_flash_timer > 0 {
+			beam_y := laser_beam_y + cam_offset.y
+			rl.DrawLineEx(rl.Vector2{0, beam_y}, rl.Vector2{f32(SCREEN_W), beam_y}, 8.0, rl.Color{255, 235, 140, 230})
+			rl.DrawLineEx(rl.Vector2{0, beam_y}, rl.Vector2{f32(SCREEN_W), beam_y}, 2.5, rl.WHITE)
+		}
+
+		// Player ship + radar circle
+		player_screen := player_pos + cam_offset
+		draw_smoke(&smoke_effect, cam_offset)
+
+		src_ship  := rl.Rectangle{0, 0, f32(spaceship_texture.width), f32(spaceship_texture.height)}
+		dest_ship := rl.Rectangle{player_screen.x, player_screen.y, 80, 80}
+		ship_tint := player_hit_flash > 0 ? rl.Color{255, 150, 150, 255} : rl.WHITE
+		rl.DrawTexturePro(spaceship_texture, src_ship, dest_ship, rl.Vector2{40, 40}, 0, ship_tint)
+
+		// Direction arrow — always points to planet
+		draw_level5_direction_arrow(player_screen, planet_screen, total_time)
+
+		// "FLY TO PLANET" label after boss defeated
+		if boss_defeated {
+			msg :: "BOSS DEFEATED — FLY BACK TO YOUR PLANET!"
+			rl.DrawText(msg, (SCREEN_W - rl.MeasureText(msg, 18)) / 2, SCREEN_H - 55, 18, rl.Color{80, 255, 180, 255})
+		}
+
+		// HUD
+		draw_l5_hud(campaign, boss.alive, boss_defeated, boss.health, boss.max_hp)
+
+		// GAME OVER overlay
+		if campaign.health <= 0 {
+			rl.DrawRectangle(0, 0, SCREEN_W, SCREEN_H, rl.Color{10, 14, 24, 200})
+			if campaign.lives <= 0 {
+				rl.DrawText(
+					"LOST IN THE IN SPACE",
+					(SCREEN_W - rl.MeasureText("LOST IN THE IN SPACE", 32)) / 2,
+					280, 32, rl.Color{255, 70, 80, 255},
+				)
+				rl.DrawText(
+					"Press [ESC] to Exit",
+					(SCREEN_W - rl.MeasureText("Press [ESC] to Exit", 18)) / 2,
+					330, 18, rl.RAYWHITE,
+				)
+			} else {
+				rl.DrawText(
+					"MISSION FAILED",
+					(SCREEN_W - rl.MeasureText("MISSION FAILED", 32)) / 2,
+					280, 32, rl.Color{255, 70, 80, 255},
+				)
+				rl.DrawText(
+					"Press [R] to Respawn",
+					(SCREEN_W - rl.MeasureText("Press [R] to Respawn", 18)) / 2,
+					330, 18, rl.RAYWHITE,
+				)
+				rl.DrawText(
+					"Press [ESC] to Exit",
+					(SCREEN_W - rl.MeasureText("Press [ESC] to Exit", 16)) / 2,
+					365, 16, rl.Color{160, 175, 200, 255},
+				)
+			}
+		}
+
+		if is_paused do draw_pause_screen(&is_paused)
+
+		rl.EndDrawing()
+	}
+}
+

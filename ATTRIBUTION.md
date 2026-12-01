@@ -1,11 +1,14 @@
 I have created all the assets including spaceship, alien, walkable-alien, player, and player-shooting stored in `assets` folder. 
- Audio:
+ 
+Audio from https://www.wavsource.com/sfx/sfx2.htm (Gun .44)
 
 | Model | What you used it for |
 |---|---|
 |Copilot  | Enemy spawning   |  
 Copilot| Debugged player movement, adding and working with vectors and direction of the spaceship. |  
 |Copilot | Implemented smoke effects at the back of the spaceship. |
+| Copilot       | Implemented drawing for the environment inlcuding the holographic, scenary and final extraction.                                                        |
+| Copilot              | Added horizontal orbital laser across ground enemies, vehicles, and optional small alie                                                                                                                                                        |
 |Copilot | Created an animation in which the player exits spaceship.png and lands on the environment. The player character uses player.png, and the environment uses level-environment.png|
 |Copilot | Checkpoint is cleared, the player respawns there after dying. |
 |Copilot | Player and an enemy are on the same platform, the enemy stops moving horizontally and shoots at the player| 

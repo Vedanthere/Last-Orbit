@@ -1,16 +1,56 @@
 package main
 
+import "core:math"
 import rl "vendor:raylib"
 
 Menu_State :: enum {
 	Title,
 	Playing,
-	// Level2_Test,
-	// Level3_Test,
-	// Level4_Test,
-	// Level5_Test,
 }
+// show_intro_splash displays the initial splash screen with a fade-in and fade-out effect.
+show_intro_splash :: proc() {
+	duration := f32(2.6)
+	start_time := rl.GetTime()
 
+	for !rl.WindowShouldClose() {
+		elapsed := f32(rl.GetTime() - start_time)
+		if elapsed >= duration do break
+		if rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.SPACE) || rl.IsKeyPressed(.ESCAPE) || rl.IsMouseButtonPressed(.LEFT) do break
+
+		fade_in := math.min(elapsed / 0.45, 1.0)
+		fade_out := math.min((duration - elapsed) / 0.55, 1.0)
+		alpha := u8(255.0 * math.max(0.0, math.min(fade_in, fade_out)))
+
+		rl.BeginDrawing()
+		rl.ClearBackground(rl.Color{5, 8, 18, 255})
+		rl.DrawCircle(140, 130, 2, rl.Color{140, 190, 255, alpha})
+		rl.DrawCircle(340, 540, 1, rl.Color{140, 190, 255, alpha})
+		rl.DrawCircle(620, 100, 2, rl.Color{140, 190, 255, alpha})
+		rl.DrawCircle(860, 570, 1, rl.Color{140, 190, 255, alpha})
+		rl.DrawCircle(1080, 160, 2, rl.Color{140, 190, 255, alpha})
+
+		credit :: "VEDANT VAIDYA"
+		font_size :: i32(28)
+		rl.DrawText(
+			credit,
+			(SCREEN_W - rl.MeasureText(credit, font_size)) / 2,
+			(SCREEN_H - font_size) / 2,
+			font_size,
+			rl.Color{255, 215, 0, alpha},
+		)
+		presents :: "PRESENTS"
+		presents_size :: i32(18)
+		rl.DrawText(
+			presents,
+			(SCREEN_W - rl.MeasureText(presents, presents_size)) / 2,
+			SCREEN_H / 2 + 18,
+			presents_size,
+			rl.Color{210, 225, 245, alpha},
+		)	
+		rl.EndDrawing()
+	}
+}	
+// draw_menu displays the main menu and handles user interactions.
 draw_menu :: proc() -> Menu_State {
 	for !rl.WindowShouldClose() {
 
@@ -77,22 +117,20 @@ draw_menu :: proc() -> Menu_State {
 			rl.RAYWHITE,
 		)
 
-
-
 		rl.BeginDrawing()
 		rl.ClearBackground(rl.Color{8, 12, 24, 255})
 		//stars
-		rl.DrawCircle(100, 100, 2, rl.RAYWHITE)
-		rl.DrawCircle(250, 150, 1, rl.RAYWHITE)
-		rl.DrawCircle(400, 80, 2, rl.RAYWHITE)
-		rl.DrawCircle(600, 130, 1, rl.RAYWHITE)
-		rl.DrawCircle(800, 80, 2, rl.RAYWHITE)
-		rl.DrawCircle(1000, 150, 1, rl.RAYWHITE)
-		rl.DrawCircle(1150, 100, 2, rl.RAYWHITE)
-		rl.DrawCircle(150, 550, 1, rl.RAYWHITE)
-		rl.DrawCircle(350, 620, 2, rl.RAYWHITE)
-		rl.DrawCircle(750, 600, 1, rl.RAYWHITE)
-		rl.DrawCircle(1050, 550, 2, rl.RAYWHITE)
+		rl.DrawCircle(100, 100, 3, rl.Color{200, 225, 255, 240}) // Bright blue-white
+		rl.DrawCircle(250, 150, 3, rl.Color{160, 175, 200, 140}) // Dim blue
+		rl.DrawCircle(400, 80, 3, rl.Color{255, 240, 200, 230})  // Warm yellow-white
+		rl.DrawCircle(600, 130, 3, rl.Color{180, 180, 195, 130}) // Silver
+		rl.DrawCircle(800, 80, 3, rl.Color{180, 215, 255, 245})  // Ice blue
+		rl.DrawCircle(1000, 150, 3, rl.Color{220, 195, 170, 150})// Dim warm white
+		rl.DrawCircle(1150, 100, 3, rl.Color{255, 210, 175, 230})// Soft orange giant
+		rl.DrawCircle(150, 550, 3, rl.Color{170, 190, 220, 140}) // Faint cool blue
+		rl.DrawCircle(350, 620, 3, rl.Color{230, 215, 255, 235}) // Violet-white
+		rl.DrawCircle(750, 600, 3, rl.Color{200, 200, 210, 135}) // Distant white
+		rl.DrawCircle(1050, 550, 3, rl.Color{255, 248, 225, 250})// Bright starlight
 
 		title :: "LAST ORBIT"
 		title_size :: i32(48)
@@ -101,7 +139,7 @@ draw_menu :: proc() -> Menu_State {
 			(SCREEN_W - rl.MeasureText(title, title_size)) / 2,
 			160,
 			title_size,
-			rl.RAYWHITE,
+			rl.SKYBLUE,
 		)
 
 		subtitle :: "Three Lives. One Escape."
@@ -111,7 +149,7 @@ draw_menu :: proc() -> Menu_State {
 			(SCREEN_W - rl.MeasureText(subtitle, subtitle_size)) / 2,
 			225,
 			subtitle_size,
-			rl.Color{160, 175, 200, 255},
+			rl.Color{210, 225, 240, 255},
 		)
 
 		btn_text_size :: i32(24)
@@ -142,7 +180,7 @@ draw_menu :: proc() -> Menu_State {
 			rl.RAYWHITE,
 		)
 
-		rl.DrawText("WASD: Move    SPACE: Shoot    L: Laser Cannon      E: Shop    P: Pause", 340, 580, 15, rl.Color{180, 200, 225, 255})
+		rl.DrawText("WASD: Move    SPACE: Shoot    L: Laser Cannon      E: Shop    P: Pause", 380, 550, 15, rl.Color{180, 200, 225, 255})
 
 		rl.EndDrawing()
 	}
@@ -182,7 +220,7 @@ draw_pause_screen :: proc(is_paused: ^bool) {
 	rl.DrawLineEx(rl.Vector2{panel_x + panel_w, panel_y + panel_h}, rl.Vector2{panel_x + panel_w - corner_len, panel_y + panel_h}, 3.0, c_color)
 	rl.DrawLineEx(rl.Vector2{panel_x + panel_w, panel_y + panel_h}, rl.Vector2{panel_x + panel_w, panel_y + panel_h - corner_len}, 3.0, c_color)
 
-	// Header: "GAME PAUSED"
+	// "GAME PAUSED"
 	title :: "GAME PAUSED"
 	title_size :: i32(32)
 	title_w := rl.MeasureText(title, title_size)

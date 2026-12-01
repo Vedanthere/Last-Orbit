@@ -9,8 +9,8 @@ import rl "vendor:raylib"
 SCREEN_W :: 1200
 SCREEN_H :: 700
 Game :: struct {
-	player:       Player,
-	enemies:      [data.Enemy.Max_Enemies]Enemy,
+	player:       data.Player_Entity,
+	enemies:      [data.Enemy.Max_Enemies]data.Enemy_Entity,
 	enemy_texture: rl.Texture2D,
 	enemy_begin_texture: rl.Texture2D,
 	enemy_vertical_direction: f32,
@@ -28,6 +28,10 @@ Campaign_State :: struct {
 	score:     i32,
 	life_lost: bool,
 	lasers:    i32,
+}
+// Carry over resources such as health, ammo, fuel, score, and laser charges.
+campaign_state_for_next_level :: proc(campaign: Campaign_State) -> Campaign_State {
+	return campaign
 }
 is_muted: bool = false
 
@@ -75,7 +79,7 @@ normalize :: proc(v: rl.Vector2) -> rl.Vector2 {
 		v.y / v_length,
 	}
 }
-
+// ENEMIES
 spawn_level_one_enemies :: proc(game: ^Game) {
 	player_starts_left := game.player.position.x < f32(SCREEN_W) / 2
 	formation_center_x := f32(SCREEN_W) * 3 / 4
@@ -221,7 +225,7 @@ update_player :: proc(game: ^Game, campaign: ^Campaign_State, dt: f32) {
 
 }
 
-draw_player :: proc(player: ^Player) {
+draw_player :: proc(player: ^data.Player_Entity) {
 	source := rl.Rectangle{
 		0,
 		0,
@@ -297,8 +301,10 @@ main :: proc() {
 
 	rl.SetTargetFPS(60)
 
-	// Title Screen
+	// Opening credit card before the title menu.
+	show_intro_splash()
 
+	// Title Screen
 	menu_state := draw_menu()
 
 	if menu_state == Menu_State.Title {
@@ -338,7 +344,7 @@ main :: proc() {
 	walls, player_spawn := generate_level_one_walls()
 
 	game := Game{
-		player = Player{
+		player = data.Player_Entity{
 			position = player_spawn,
 			rotation = 0,
 			moving   = false,
@@ -394,8 +400,9 @@ main :: proc() {
 			}
 
 			if player_reached_level_transition(&game) {
+				next_campaign := campaign_state_for_next_level(campaign)
 				show_level_two_animation(
-					&campaign,
+					&next_campaign,
 					player_texture,
 					level_two_player_texture,
 					player_shooting_texture,
@@ -443,43 +450,8 @@ main :: proc() {
 		draw_smoke(&game.smoke)
 		draw_player(&game.player)
 
-		rl.DrawRectangle(20, 20, 160, 20, rl.Color{15, 22, 35, 220})
-		rl.DrawRectangleLines(20, 20, 160, 20, rl.Color{45, 65, 95, 255})
-		hp_ratio := math.max(0.0, f32(game.player.health) / 100.0)
-		rl.DrawRectangle(22, 22, i32(156.0 * hp_ratio), 16, rl.Color{210, 50, 60, 255})
-		health_str := strings.clone_to_cstring(fmt.tprintf("HEALTH: %d", game.player.health), context.temp_allocator)
-		rl.DrawText(health_str, 28, 24, 14, rl.WHITE)
-
-		rl.DrawRectangle(190, 20, 140, 20, rl.Color{15, 22, 35, 220})
-		rl.DrawRectangleLines(190, 20, 140, 20, rl.Color{45, 65, 95, 255})
-		fuel_ratio := math.max(0.0, campaign.fuel / 100.0)
-		rl.DrawRectangle(192, 22, i32(136.0 * fuel_ratio), 16, rl.Color{230, 150, 30, 255})
-		fuel_str := strings.clone_to_cstring(fmt.tprintf("FUEL: %d%%", i32(campaign.fuel)), context.temp_allocator)
-		rl.DrawText(fuel_str, 198, 24, 14, rl.WHITE)
-
-		rl.DrawRectangle(340, 20, 120, 20, rl.Color{15, 22, 35, 220})
-		rl.DrawRectangleLines(340, 20, 120, 20, rl.Color{45, 65, 95, 255})
-		ammo_str := strings.clone_to_cstring(fmt.tprintf("AMMO: %d", campaign.ammo), context.temp_allocator)
-		rl.DrawText(ammo_str, 348, 24, 14, rl.Color{120, 200, 255, 255})
-
-		lives_str := strings.clone_to_cstring(fmt.tprintf("LIVES: %d/3", campaign.lives), context.temp_allocator)
-		rl.DrawText(lives_str, 470, 24, 14, rl.Color{255, 210, 100, 255})
-
-		rl.DrawRectangle(570, 20, 180, 20, rl.Color{15, 22, 35, 220})
-		rl.DrawRectangleLines(570, 20, 180, 20, rl.Color{45, 65, 95, 255})
-		score_str := strings.clone_to_cstring(fmt.tprintf("SCORE: %d", campaign.score), context.temp_allocator)
-		rl.DrawText(score_str, 578, 24, 14, rl.Color{255, 220, 100, 255})
-		if campaign.health <= 0 {
-			message := strings.clone_to_cstring("Couldn't survive before the Last Orbit", context.temp_allocator)
-			rl.DrawRectangle(0, 0, SCREEN_W, SCREEN_H, rl.Color{10, 14, 24, 200})
-			if campaign.lives <= 0 {
-				rl.DrawText(message, (SCREEN_W - rl.MeasureText(message, 28)) / 2, 300, 28, rl.Color{255, 70, 80, 255})
-			} else {
-				rl.DrawText("MISSION FAILED", (SCREEN_W - rl.MeasureText("MISSION FAILED", 32)) / 2, 280, 32, rl.Color{255, 70, 80, 255})
-				rl.DrawText("Press [R] to Respawn", (SCREEN_W - rl.MeasureText("Press [R] to Respawn", 18)) / 2, 325, 18, rl.RAYWHITE)
-			}
-			rl.DrawText("Press [ESC] to Exit", (SCREEN_W - rl.MeasureText("Press [ESC] to Exit", 16)) / 2, 350, 16, rl.RAYWHITE)
-		}
+		draw_campaign_hud(&campaign, health_override = game.player.health)
+		draw_mission_failed_overlay(&campaign)
 
 		if is_paused {
 			draw_pause_screen(&is_paused)

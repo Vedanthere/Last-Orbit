@@ -140,7 +140,7 @@ enemy_row_front_pair_eliminated :: proc(game: ^Game, row: i32) -> bool {
 	return !first_enemy_alive && !second_enemy_alive
 }
 
-enemy_can_fire :: proc(game: ^Game, enemy: ^Enemy) -> bool {
+enemy_can_fire :: proc(game: ^Game, enemy: ^data.Enemy_Entity) -> bool {
 	if !enemy.beginner do return false
 
 	return enemy_row_front_pair_eliminated(game, enemy.formation_row)
