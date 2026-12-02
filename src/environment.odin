@@ -493,7 +493,7 @@ draw_level5_planet :: proc(planet_pos: rl.Vector2, total_time: f32) {
 		rl.DrawCircle(i32(px), i32(py), 4.5, dock_color)
 	}
 
-	// 5. Docking Beacon Banner
+	// 5. Docking Banner
 	dock_sign_w := i32(280)
 	dock_sign_h := i32(38)
 	rl.DrawRectangle(
@@ -509,7 +509,7 @@ draw_level5_planet :: proc(planet_pos: rl.Vector2, total_time: f32) {
 		rl.Color{70, 220, 190, 255},
 	)
 	rl.DrawText(
-		"DOCKING ORBIT",
+		"Last ORBIT",
 		i32(planet_pos.x - 130),
 		i32(planet_pos.y - radius - 44),
 		14,
@@ -932,20 +932,7 @@ draw_level_shop_overlay :: proc(
 	rl.DrawText(close_txt, 475 + (250 - rl.MeasureText(close_txt, 16)) / 2, 483, 16, rl.WHITE)
 }
 
-draw_laser_beam :: proc(x, y: f32, half_width: f32 = 1200.0) {
-	rl.DrawLineEx(
-		rl.Vector2{x - half_width, y},
-		rl.Vector2{x + half_width, y},
-		6,
-		rl.Color{255, 245, 180, 230},
-	)
-	rl.DrawLineEx(
-		rl.Vector2{x - half_width, y},
-		rl.Vector2{x + half_width, y},
-		2,
-		rl.WHITE,
-	)
-}
+
 
 // =========================================================================
 // LEVEL 1 & LEVEL 3 & LEVEL 5 DRAWING HELPERS

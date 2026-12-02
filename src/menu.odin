@@ -30,23 +30,28 @@ show_intro_splash :: proc() {
 		rl.DrawCircle(1080, 160, 2, rl.Color{140, 190, 255, alpha})
 
 		credit :: "VEDANT VAIDYA"
-		font_size :: i32(28)
+		font_size :: i32(40)
+		credit_y :: (SCREEN_H - font_size) / 2
+
 		rl.DrawText(
 			credit,
 			(SCREEN_W - rl.MeasureText(credit, font_size)) / 2,
-			(SCREEN_H - font_size) / 2,
+			credit_y,
 			font_size,
 			rl.Color{255, 215, 0, alpha},
 		)
+
+		gap :: i32(20) // spacing between the two lines of text
 		presents :: "PRESENTS"
-		presents_size :: i32(18)
+		presents_size :: i32(32)
+
 		rl.DrawText(
 			presents,
 			(SCREEN_W - rl.MeasureText(presents, presents_size)) / 2,
-			SCREEN_H / 2 + 18,
+			credit_y + font_size + gap,
 			presents_size,
 			rl.Color{210, 225, 245, alpha},
-		)	
+		)
 		rl.EndDrawing()
 	}
 }	

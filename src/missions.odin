@@ -543,7 +543,7 @@ show_level_two_animation :: proc(
 		}
 
 		// Particles Update
-		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
+		update_laser_flash_timer(&laser_flash_timer, dt)
 		for &p in particles {
 			if !p.active do continue
 			p.position += p.velocity * dt
@@ -763,7 +763,7 @@ show_level_three_animation :: proc(
 		if !is_paused {
 		total_time += dt
 		intro_time = math.min(intro_time + dt, intro_duration)
-		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
+		update_laser_flash_timer(&laser_flash_timer, dt)
 
 		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
 			player_pos = checkpoint_spawn
@@ -893,7 +893,7 @@ show_level_three_animation :: proc(
 			shoot_sprite_timer = math.max(shoot_sprite_timer - dt, 0.0)
 			shoot_cooldown = math.max(shoot_cooldown - dt, 0.0)
 			player_hit_flash = math.max(player_hit_flash - dt, 0.0)
-			laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
+			update_laser_flash_timer(&laser_flash_timer, dt)
 
 			// STANDARD SHOOTING: SPACE / Left Click
 			if (rl.IsKeyDown(.SPACE) || rl.IsMouseButtonDown(.LEFT)) && shoot_cooldown <= 0 && campaign.ammo > 0 {
@@ -922,21 +922,18 @@ show_level_three_animation :: proc(
 				spawn_level2_particles(&particles, rl.Vector2{spawn_x, spawn_y}, 5, rl.Color{100, 230, 255, 255}, 140)
 			}
 
-			// LASER: KEY "L"
-			if rl.IsKeyPressed(.L) {
-				fire_orbital_laser_ground(
-					campaign,
-					player_pos,
-					enemies[:],
-					vehicles[:],
-					nil,
-					&particles,
-					&floating_text,
-					&laser_flash_timer,
-					&laser_beam_y,
-					"NO LASER CHARGES! Collect the [L] Drop!",
-				)
-			}
+			update_ground_laser_input(
+				campaign,
+				player_pos,
+				enemies[:],
+				vehicles[:],
+				nil,
+				&particles,
+				&floating_text,
+				&laser_flash_timer,
+				&laser_beam_y,
+				"NO LASER CHARGES! Collect the [L] Drop!",
+			)
 
 			// Checkpoint
 			if !disc_activated && player_pos.x >= map_data.checkpoint_pos.x - 40.0 {
@@ -1335,7 +1332,7 @@ show_level_four_animation :: proc(
 		if !is_paused {
 		total_time += dt
 		intro_time = math.min(intro_time + dt, intro_duration)
-		laser_flash_timer = math.max(laser_flash_timer - dt, 0.0)
+		update_laser_flash_timer(&laser_flash_timer, dt)
 
 		// Respawn after death
 		if rl.IsKeyPressed(.R) && campaign.health <= 0 && campaign.lives > 0 {
@@ -1501,20 +1498,17 @@ show_level_four_animation :: proc(
 				spawn_level2_particles(&particles, rl.Vector2{spawn_x, spawn_y}, 5, rl.Color{100, 230, 255, 255}, 140)
 			}
 
-			// ORBITAL LASER: KEY "L"
-			if rl.IsKeyPressed(.L) {
-				fire_orbital_laser_ground(
-					campaign,
-					player_pos,
-					enemies[:],
-					vehicles[:],
-					small_aliens[:],
-					&particles,
-					&floating_text,
-					&laser_flash_timer,
-					&laser_beam_y,
-				)
-			}
+			update_ground_laser_input(
+				campaign,
+				player_pos,
+				enemies[:],
+				vehicles[:],
+				small_aliens[:],
+				&particles,
+				&floating_text,
+				&laser_flash_timer,
+				&laser_beam_y,
+			)
 
 			// Checkpoint Activation
 			if !disc_activated && math.abs(player_pos.x - map_data.checkpoint_pos.x) < 45.0 &&
@@ -2354,7 +2348,7 @@ show_level_five_animation :: proc(
 
 			// SHOOTING
 			shoot_cooldown = math.max(0.0, shoot_cooldown - dt)
-			laser_flash_timer = math.max(0.0, laser_flash_timer - dt)
+			update_laser_flash_timer(&laser_flash_timer, dt)
 			if rl.IsKeyDown(.SPACE) && shoot_cooldown <= 0 && campaign.ammo > 0 {
 				shoot_cooldown = SHOOT_INTERVAL
 				campaign.ammo -= 1
@@ -2368,26 +2362,14 @@ show_level_five_animation :: proc(
 				)
 			}
 
-			// LASER: KEY "L"
-			if rl.IsKeyPressed(.L) && campaign.lasers > 0 {
-				campaign.lasers -= 1
-				laser_flash_timer = 0.4
-				laser_beam_y = player_pos.y
-				play_shot_sound()
-				spawn_l5_particles(&particles, player_pos, 25, rl.Color{255, 240, 100, 255}, 200)
-
-				for i in 0 ..< 32 {
-					al := &aliens[i]
-					if al.alive && math.abs(al.position.y - laser_beam_y) < 55.0 {
-						al.alive = false
-						al.health = 0
-						campaign.score += 10
-						spawn_l5_particles(&particles, al.position, 24, rl.Color{255, 80, 140, 255}, 180)
-					}
-				}
-
-
-			}
+			update_level5_laser_input(
+				campaign,
+				player_pos,
+				&aliens,
+				&particles,
+				&laser_flash_timer,
+				&laser_beam_y,
+			)
 
 			// OBSTACLE WAVE SPAWN
 			obs_wave_timer += dt
@@ -2727,9 +2709,7 @@ show_level_five_animation :: proc(
 
 		// Laser beam (screen-space)
 		if laser_flash_timer > 0 {
-			beam_y := laser_beam_y + cam_offset.y
-			rl.DrawLineEx(rl.Vector2{0, beam_y}, rl.Vector2{f32(SCREEN_W), beam_y}, 8.0, rl.Color{255, 235, 140, 230})
-			rl.DrawLineEx(rl.Vector2{0, beam_y}, rl.Vector2{f32(SCREEN_W), beam_y}, 2.5, rl.WHITE)
+			draw_level5_laser_beam(laser_beam_y + cam_offset.y)
 		}
 
 		// Player ship + radar circle
