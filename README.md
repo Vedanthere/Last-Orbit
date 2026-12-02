@@ -20,14 +20,14 @@ A multi-level space action survival game about fighting through hostile environm
 
 ## Controls
 
-- **WASD** Move
+- **WASD:** Move
 - **Space:** Shoot
 - **L:** Use an orbital laser charge
 - **E:** Interact or open the shop
 - **P:** Pause or resume
 - **M:** Toggle sound
 - **R:** Respawn when available
-- **Esc** Quit
+- **Esc:** Quit
 
 ## Tests
 
