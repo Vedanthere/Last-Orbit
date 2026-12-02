@@ -35,6 +35,7 @@ Run the automated Odin tests from the project folder:
 ```sh
 odin test src
 ```
+## Play
 
 To run the game from the src folder:
 ```sh
