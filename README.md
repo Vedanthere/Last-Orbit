@@ -25,7 +25,7 @@ A multi-level space action survival game about fighting through hostile environm
 - **L:** Use an orbital laser charge
 - **E:** Interact or open the shop
 - **P:** Pause or resume
-- **M:** Toggle sound
+- **M:** Toggle sound (when in pause or on menu screen)
 - **R:** Respawn when available
 - **Esc:** Quit
 
@@ -41,3 +41,5 @@ To run the game from the src folder:
 ```sh
 odin run .
 ```
+
+

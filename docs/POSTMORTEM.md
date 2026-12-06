@@ -13,8 +13,8 @@ The goal was to create a complete game with multiple levels, a shared campaign, 
 
 ## What Went Well
 
-1. **Campaign progression and Shared systems:** Health, ammo, fuel, score, and laser charges carry forward so the game feels like one continuous journey. Supply drops and spaceship exhaust use shared helpers that are easier to maintain across levels.
-2. **Final boss encounter:** A 280-unit proximity field smoothly reduces the player ship’s thrust to 35% and increases velocity damping from 0.85 to 0.71 near the boss. Within 122 units, an outward force pushes the player away to prevent overlap. Purple particles reinforce the proximity effect, and smooth velocity-based boss movement prevents snap-back during movement.
+1. **Campaign progression and Shared systems:** Health, ammo, fuel, score, and laser charges carry forward so the game feels like one continuous journey. Supply drops and spaceship exhaust use shared helpers that are easier to maintain across levels. Also, in level 5, holding a movement key uses fuel to accelerate. A full tank lasts about 4.5 seconds of continuous thrust. When fuel runs out, the ship can no longer accelerate, but it keeps drifting. If the player enters Level 5 with no fuel, the ship starts with a 100-unit reserve.
+2. **Final boss encounter:** A 280-unit proximity field smoothly reduces the player ship’s thrust to 35% and increases velocity damping from 0.85 to 0.71 near the boss. Within 122 units, an outward force pushes the player away to prevent overlap and smooth velocity-based boss movement prevents snap-back during movement.
 3. **Level 1 uses procedural wall generation:** The wall layout is generated at runtime, adding variation while keeping the level playable by checking wall placement for clearance.
 
 ## What Didn’t Go as Well
